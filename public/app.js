@@ -175,21 +175,59 @@
       return;
     }
 
-    // Group by category
+    // Group by category, then pair "(Half)" & "(Full)" variants into single clean cards
     const grouped = new Map();
     for (const item of filtered) {
       if (!grouped.has(item.category)) grouped.set(item.category, []);
       grouped.get(item.category).push(item);
     }
 
+    function buildDisplayEntries(items) {
+      const entries = [];
+      const byBase = new Map();
+      for (const item of items) {
+        const m = item.name.match(/^(.+?)\s*\((Half|Full)\)$/i);
+        if (m) {
+          const baseName = m[1].trim();
+          const variantLabel = m[2].charAt(0).toUpperCase() + m[2].slice(1).toLowerCase();
+          if (!byBase.has(baseName)) {
+            const entry = {
+              type: 'variants',
+              baseName,
+              isVeg: item.isVeg,
+              emoji: item.emoji,
+              imageUrl: item.imageUrl,
+              bestseller: Boolean(item.bestseller),
+              variants: []
+            };
+            byBase.set(baseName, entry);
+            entries.push(entry);
+          }
+          const entry = byBase.get(baseName);
+          if (item.bestseller) entry.bestseller = true;
+          entry.variants.push({ label: variantLabel, item });
+        } else {
+          entries.push({ type: 'single', item });
+        }
+      }
+      // Ensure Half comes before Full
+      for (const e of entries) {
+        if (e.type === 'variants') {
+          e.variants.sort((a, b) => (a.label === 'Half' ? -1 : 1));
+        }
+      }
+      return entries;
+    }
+
     let html = '';
     for (const [cat, items] of grouped.entries()) {
+      const entries = buildDisplayEntries(items);
       html += `
         <h2 class="category-heading">
-          ${escapeHtml(cat)} <span class="category-count">${items.length}</span>
+          ${escapeHtml(cat)} <span class="category-count">${entries.length}</span>
         </h2>
         <div class="menu-grid">
-          ${items.map((item) => renderMenuCard(item)).join('')}
+          ${entries.map((entry) => (entry.type === 'variants' ? renderVariantCard(entry) : renderMenuCard(entry.item))).join('')}
         </div>
       `;
     }
@@ -204,25 +242,63 @@
     });
   }
 
-  function renderMenuCard(item) {
+  function renderActionControl(item, compact = false) {
     const qty = state.cart[item.id] || 0;
+    if (!item.available) {
+      return `<span style="font-size:0.76rem;color:var(--nonveg);font-weight:700;">Sold Out</span>`;
+    }
+    if (qty === 0) {
+      return `<button type="button" class="btn-add ${compact ? 'btn-add-sm' : ''}" data-add="${escapeHtml(item.id)}">+ ADD</button>`;
+    }
+    return `
+      <div class="qty-stepper ${compact ? 'qty-stepper-sm' : ''}">
+        <button type="button" data-dec="${escapeHtml(item.id)}">−</button>
+        <span>${qty}</span>
+        <button type="button" data-add="${escapeHtml(item.id)}">+</button>
+      </div>`;
+  }
+
+  function renderVariantCard(entry) {
+    const thumbContent = entry.imageUrl
+      ? `<img src="${escapeHtml(entry.imageUrl)}" alt="${escapeHtml(entry.baseName)}" loading="lazy" />`
+      : `<span>${escapeHtml(entry.emoji || '🍽️')}</span>`;
+
+    const rowsHtml = entry.variants
+      .map(
+        ({ label, item }) => `
+      <div class="variant-row">
+        <div class="variant-meta">
+          <span class="variant-pill">${escapeHtml(label)}</span>
+          <span class="variant-price">${formatMoney(item.price)}</span>
+        </div>
+        ${renderActionControl(item, true)}
+      </div>`
+      )
+      .join('');
+
+    return `
+      <article class="menu-card menu-card-variant">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:10px;">
+          <div style="flex:1;min-width:0;">
+            <div class="diet-row">
+              <span class="diet-icon ${entry.isVeg ? '' : 'nonveg'}" title="${entry.isVeg ? 'Veg' : 'Non-Veg'}"></span>
+              ${entry.bestseller ? '<span class="badge-best">★ Bestseller</span>' : ''}
+            </div>
+            <h3>${escapeHtml(entry.baseName)}</h3>
+          </div>
+          <div class="food-thumb food-thumb-sm">${thumbContent}</div>
+        </div>
+        <div class="variant-list">
+          ${rowsHtml}
+        </div>
+      </article>
+    `;
+  }
+
+  function renderMenuCard(item) {
     const thumbContent = item.imageUrl
       ? `<img src="${escapeHtml(item.imageUrl)}" alt="${escapeHtml(item.name)}" loading="lazy" />`
       : `<span>${escapeHtml(item.emoji || '🍽️')}</span>`;
-
-    let actionBtn = '';
-    if (!item.available) {
-      actionBtn = `<span style="font-size:0.78rem;color:var(--nonveg);font-weight:700;">Sold Out</span>`;
-    } else if (qty === 0) {
-      actionBtn = `<button type="button" class="btn-add" data-add="${escapeHtml(item.id)}">+ ADD</button>`;
-    } else {
-      actionBtn = `
-        <div class="qty-stepper">
-          <button type="button" data-dec="${escapeHtml(item.id)}">−</button>
-          <span>${qty}</span>
-          <button type="button" data-add="${escapeHtml(item.id)}">+</button>
-        </div>`;
-    }
 
     return `
       <article class="menu-card ${item.available ? '' : 'sold-out'}">
@@ -237,7 +313,7 @@
         </div>
         <div class="menu-card-media">
           <div class="food-thumb">${thumbContent}</div>
-          ${actionBtn}
+          ${renderActionControl(item, false)}
         </div>
       </article>
     `;

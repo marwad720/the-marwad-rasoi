@@ -470,6 +470,78 @@ input:focus, textarea:focus, select:focus {
   background: rgba(0, 0, 0, 0.16);
 }
 
+/* Grouped Half & Full Portion Cards */
+.menu-card-variant {
+  flex-direction: column;
+  gap: 0;
+}
+
+.food-thumb-sm {
+  width: 52px;
+  height: 52px;
+  font-size: 1.55rem;
+  border-radius: 12px;
+}
+
+.variant-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  border-top: 1px dashed var(--border);
+  padding-top: 10px;
+}
+
+.variant-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: var(--gold-soft);
+  border: 1px solid #efe0bf;
+  border-radius: 10px;
+  padding: 6px 10px;
+}
+
+.variant-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.variant-pill {
+  font-size: 0.74rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  color: #7c4d0f;
+  background: #fff;
+  border: 1px solid #e6cfa0;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+.variant-price {
+  font-size: 0.98rem;
+  font-weight: 800;
+  color: var(--text);
+}
+
+.btn-add-sm {
+  width: 78px;
+  padding: 5px 8px;
+  font-size: 0.78rem;
+}
+
+.qty-stepper-sm {
+  width: 78px;
+  font-size: 0.84rem;
+}
+
+.qty-stepper-sm button {
+  padding: 4px 8px;
+  font-size: 0.92rem;
+}
+
 /* Floating Cart Bar */
 .cart-bar-wrap {
   position: fixed;
