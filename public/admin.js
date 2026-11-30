@@ -650,15 +650,77 @@
         if (order) openPaymentQrModal(order);
       });
     });
+
+    container.querySelectorAll('[data-copy-rider]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const order = currentOrders.find((o) => o.id === btn.dataset.copyRider);
+        if (!order || !order.delivery) return;
+        const deliv = order.delivery;
+        const baseUrl = (currentSettings.publicMenuUrl || location.origin).replace(/\/+$/, '');
+        const riderPortalUrl = `${baseUrl}/rider.html?order=${encodeURIComponent(order.id)}`;
+        const custLoc = order.customer.locationUrl || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(order.customer.address)}`;
+        const msg = [
+          `🛵 *NEW DELIVERY — ${currentSettings.restaurantName || 'Restaurant'}*`,
+          `🆔 *Order ID:* ${order.id}`,
+          `💰 *Delivery Payout:* ${formatMoney(deliv.riderFee)}`,
+          ``,
+          `👤 *CUSTOMER DETAILS:*`,
+          `• *Name:* ${order.customer.name}`,
+          `• *Contact No:* ${order.customer.phone}`,
+          `• *Address:* ${order.customer.address}`,
+          `• *Customer Location:* ${custLoc}`,
+          ``,
+          `📍 *OPEN LIVE TRACKING & ENTER OTPs HERE:*`,
+          riderPortalUrl
+        ].join('\n');
+        copyTextToClipboard(msg, 'Rider delivery details copied! Paste in WhatsApp.');
+      });
+    });
+
+    container.querySelectorAll('[data-copy-otp]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const order = currentOrders.find((o) => o.id === btn.dataset.copyOtp);
+        if (!order || !order.delivery) return;
+        const deliv = order.delivery;
+        const msg = [
+          `🛵 *Your Order ${order.id} from ${currentSettings.restaurantName || 'Restaurant'} is Confirmed!*`,
+          `👤 *Delivery Rider:* ${deliv.riderName} (${deliv.riderPhone})`,
+          `🔐 *Your 4-Digit Delivery OTP:* *${deliv.dropOtp}*`,
+          `Please share this OTP with the rider ONLY when you receive your food.`
+        ].join('\n');
+        copyTextToClipboard(msg, 'Customer Drop OTP copied! Paste in WhatsApp.');
+      });
+    });
   }
 
   function buildWaHref(phone, text) {
     let p = cleanPhone(phone);
     if (p.length === 10) p = '91' + p;
-    const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
-    return isMobile
-      ? `https://api.whatsapp.com/send?phone=${p}&text=${encodeURIComponent(text)}`
-      : `https://web.whatsapp.com/send?phone=${p}&text=${encodeURIComponent(text)}`;
+    return `https://wa.me/${p}?text=${encodeURIComponent(text)}`;
+  }
+
+  function copyTextToClipboard(text, label) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(() => showToast(label || 'Copied to clipboard!')).catch(() => fallbackCopy(text, label));
+    } else {
+      fallbackCopy(text, label);
+    }
+  }
+
+  function fallbackCopy(text, label) {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    try {
+      document.execCommand('copy');
+      showToast(label || 'Copied to clipboard!');
+    } catch (_) {
+      prompt('Copy message:', text);
+    }
+    document.body.removeChild(ta);
   }
 
   function renderOrderDeliveryBox(order) {
@@ -764,9 +826,15 @@
           <a href="${buildWaHref(deliv.riderPhone, riderWaMsg)}" target="_blank" rel="noopener" class="btn-primary" style="padding:7px 12px;font-size:0.82rem;">
             📲 Send Order, Location &amp; Tracking Link to Rider
           </a>
+          <button type="button" class="btn-secondary" style="padding:7px 12px;font-size:0.82rem;" data-copy-rider="${escapeHtml(order.id)}">
+            📋 Copy Rider Details
+          </button>
           <a href="${buildWaHref(order.customer.phone, custOtpWaMsg)}" target="_blank" rel="noopener" class="btn-secondary" style="padding:7px 12px;font-size:0.82rem;">
             🔐 Send Drop OTP to Customer
           </a>
+          <button type="button" class="btn-secondary" style="padding:7px 12px;font-size:0.82rem;" data-copy-otp="${escapeHtml(order.id)}">
+            📋 Copy Drop OTP
+          </button>
         </div>
       </div>
     `;
@@ -1214,10 +1282,7 @@
 
     let custPhone = cleanPhone(order.customer.phone);
     if (custPhone.length === 10) custPhone = '91' + custPhone;
-    const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
-    const waUrl = isMobile
-      ? `https://api.whatsapp.com/send?phone=${custPhone}&text=${encodeURIComponent(msgLines.join('\n'))}`
-      : `https://web.whatsapp.com/send?phone=${custPhone}&text=${encodeURIComponent(msgLines.join('\n'))}`;
+    const waUrl = `https://wa.me/${custPhone}?text=${encodeURIComponent(msgLines.join('\n'))}`;
     const sendBtn = document.getElementById('sendPayWaBtn');
     sendBtn.href = waUrl;
     sendBtn.onclick = async () => {
@@ -1533,8 +1598,7 @@
       .map((c) => {
         let waPhone = cleanPhone(c.phone);
         if (waPhone.length === 10) waPhone = '91' + waPhone;
-        const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
-        const waLink = isMobile ? `https://api.whatsapp.com/send?phone=${waPhone}` : `https://web.whatsapp.com/send?phone=${waPhone}`;
+        const waLink = `https://wa.me/${waPhone}`;
         return `
           <div class="card">
             <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:8px;">

@@ -460,9 +460,7 @@
 
       const msg = buildWhatsAppMessage(order);
       const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
-      const waUrl = isMobile
-        ? `https://api.whatsapp.com/send?phone=${restaurantPhone}&text=${encodeURIComponent(msg)}`
-        : `https://web.whatsapp.com/send?phone=${restaurantPhone}&text=${encodeURIComponent(msg)}`;
+      const waUrl = `https://wa.me/${restaurantPhone}?text=${encodeURIComponent(msg)}`;
 
       // Show confirmation screen
       el.confirmedOrderId.textContent = order.id;
