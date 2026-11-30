@@ -392,6 +392,52 @@ const server = http.createServer(async (req, res) => {
     }
 
     // ===== RIDER DELIVERY & LIVE TRACKING PORTAL APIs =====
+    if (pathname === '/api/rider-orders' && method === 'GET') {
+      const rawPhone = urlObj.searchParams.get('phone') || '';
+      let digits = String(rawPhone).replace(/[^\d]/g, '');
+      if (digits.startsWith('00')) digits = digits.slice(2);
+      if (digits.length === 11 && digits.startsWith('0')) digits = digits.slice(1);
+      if (digits.length === 10) digits = '91' + digits;
+      if (!digits) return sendJson(res, 400, { error: 'Rider mobile number is required' });
+
+      const [riders, orders, settings] = await Promise.all([db.getRiders(), db.getOrders(200), db.getSettings()]);
+      const rider = riders.find((r) => {
+        let rp = String(r.phone || '').replace(/[^\d]/g, '');
+        if (rp.length === 11 && rp.startsWith('0')) rp = rp.slice(1);
+        if (rp.length === 10) rp = '91' + rp;
+        return rp === digits || r.phoneNormalized === digits;
+      });
+      if (!rider) {
+        return sendJson(res, 404, { error: 'Rider mobile number not registered. Ask the restaurant owner to add you in the Riders tab.' });
+      }
+
+      const assigned = orders
+        .filter((o) => o.delivery && o.delivery.riderId === rider.id)
+        .map((o) => {
+          const { pickupOtp, dropOtp, ...safeDelivery } = o.delivery;
+          return {
+            id: o.id,
+            createdAt: o.createdAt,
+            status: o.status,
+            items: o.items,
+            total: o.total,
+            customer: o.customer,
+            delivery: safeDelivery
+          };
+        });
+
+      return sendJson(res, 200, {
+        rider,
+        restaurant: {
+          name: settings.restaurantName,
+          address: settings.restaurantAddress,
+          whatsappNumber: settings.whatsappNumber,
+          currency: settings.currency
+        },
+        orders: assigned
+      });
+    }
+
     const delivGetMatch = pathname.match(/^\/api\/delivery\/([^/]+)$/);
     if (delivGetMatch && method === 'GET') {
       const orderId = decodeURIComponent(delivGetMatch[1]);
