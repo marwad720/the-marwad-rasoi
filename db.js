@@ -156,6 +156,7 @@ const DEFAULT_STORE = {
   ],
   orders: [],
   customers: [],
+  riders: [],
   orderCounter: 1001
 };
 
@@ -206,6 +207,7 @@ function readLocalStore() {
     const data = JSON.parse(fs.readFileSync(STORE_FILE, 'utf8'));
     if (!Array.isArray(data.customers)) data.customers = [];
     if (!Array.isArray(data.orders)) data.orders = [];
+    if (!Array.isArray(data.riders)) data.riders = [];
     return data;
   } catch (_) {
     fs.writeFileSync(STORE_FILE, JSON.stringify(DEFAULT_STORE, null, 2), 'utf8');
@@ -595,6 +597,266 @@ async function getCustomers() {
   return readLocalStore().customers;
 }
 
+// ===== RIDERS & DELIVERY TRACKING =====
+function generateOtp4() {
+  return String(Math.floor(1000 + Math.random() * 9000));
+}
+
+function enrichRider(r) {
+  const totalEarned = Number(r.totalEarned || 0);
+  const totalPaid = Number(r.totalPaid || 0);
+  return {
+    ...r,
+    feePerDelivery: Number(r.feePerDelivery || 30),
+    completedDeliveries: Number(r.completedDeliveries || 0),
+    totalEarned,
+    totalPaid,
+    balanceDue: Math.max(0, totalEarned - totalPaid)
+  };
+}
+
+async function getRiders() {
+  if (dbMode === 'mongodb') {
+    const docs = await mongoDb.collection('riders').find({}).sort({ createdAt: -1 }).toArray();
+    return docs.map(({ _id, ...rest }) => enrichRider(rest));
+  }
+  return readLocalStore().riders.map(enrichRider);
+}
+
+async function addRider({ name, phone, vehicleNo, feePerDelivery }) {
+  const rider = {
+    id: 'RDR-' + Date.now(),
+    name: String(name).trim(),
+    phone: String(phone).trim(),
+    phoneNormalized: normalizePhone(phone),
+    vehicleNo: String(vehicleNo || '').trim(),
+    feePerDelivery: Number(feePerDelivery) || 30,
+    active: true,
+    completedDeliveries: 0,
+    totalEarned: 0,
+    totalPaid: 0,
+    lastLocation: null,
+    createdAt: new Date().toISOString()
+  };
+  if (dbMode === 'mongodb') {
+    await mongoDb.collection('riders').insertOne({ ...rider });
+    return enrichRider(rider);
+  }
+  const store = readLocalStore();
+  store.riders.unshift(rider);
+  writeLocalStore(store);
+  return enrichRider(rider);
+}
+
+async function updateRider(riderId, patch) {
+  if (dbMode === 'mongodb') {
+    const existing = await mongoDb.collection('riders').findOne({ id: riderId });
+    if (!existing) return null;
+    await mongoDb.collection('riders').updateOne({ id: riderId }, { $set: patch });
+    const doc = await mongoDb.collection('riders').findOne({ id: riderId });
+    const { _id, ...rest } = doc;
+    return enrichRider(rest);
+  }
+  const store = readLocalStore();
+  const idx = store.riders.findIndex((r) => r.id === riderId);
+  if (idx === -1) return null;
+  store.riders[idx] = { ...store.riders[idx], ...patch, id: riderId };
+  writeLocalStore(store);
+  return enrichRider(store.riders[idx]);
+}
+
+async function deleteRider(riderId) {
+  if (dbMode === 'mongodb') {
+    const res = await mongoDb.collection('riders').deleteOne({ id: riderId });
+    return res.deletedCount > 0;
+  }
+  const store = readLocalStore();
+  const idx = store.riders.findIndex((r) => r.id === riderId);
+  if (idx === -1) return false;
+  store.riders.splice(idx, 1);
+  writeLocalStore(store);
+  return true;
+}
+
+async function settleRiderPayout(riderId, amount) {
+  const payAmt = Number(amount);
+  if (!(payAmt > 0)) throw new Error('Settlement amount must be greater than 0');
+  if (dbMode === 'mongodb') {
+    const res = await mongoDb.collection('riders').findOneAndUpdate(
+      { id: riderId },
+      { $inc: { totalPaid: payAmt }, $set: { lastPaidAt: new Date().toISOString() } },
+      { returnDocument: 'after' }
+    );
+    if (!res) return null;
+    const { _id, ...rest } = res;
+    return enrichRider(rest);
+  }
+  const store = readLocalStore();
+  const r = store.riders.find((x) => x.id === riderId);
+  if (!r) return null;
+  r.totalPaid = Number(r.totalPaid || 0) + payAmt;
+  r.lastPaidAt = new Date().toISOString();
+  writeLocalStore(store);
+  return enrichRider(r);
+}
+
+async function getOrderById(orderId) {
+  if (dbMode === 'mongodb') {
+    const doc = await mongoDb.collection('orders').findOne({ id: orderId });
+    if (!doc) return null;
+    const { _id, ...rest } = doc;
+    return rest;
+  }
+  return readLocalStore().orders.find((o) => o.id === orderId) || null;
+}
+
+async function assignRiderToOrder(orderId, riderId) {
+  const riders = await getRiders();
+  const rider = riders.find((r) => r.id === riderId);
+  if (!rider) throw new Error('Rider not found');
+
+  const existingOrder = await getOrderById(orderId);
+  if (!existingOrder) throw new Error('Order not found');
+
+  const nowIso = new Date().toISOString();
+  const delivery = {
+    riderId: rider.id,
+    riderName: rider.name,
+    riderPhone: rider.phone,
+    riderFee: Number(rider.feePerDelivery || 30),
+    pickupOtp: (existingOrder.delivery && existingOrder.delivery.pickupOtp) || generateOtp4(),
+    dropOtp: (existingOrder.delivery && existingOrder.delivery.dropOtp) || generateOtp4(),
+    assignedAt: nowIso,
+    pickedUpAt: (existingOrder.delivery && existingOrder.delivery.pickedUpAt) || null,
+    deliveredAt: (existingOrder.delivery && existingOrder.delivery.deliveredAt) || null,
+    trackingActive: existingOrder.status !== 'delivered',
+    riderLocation: (existingOrder.delivery && existingOrder.delivery.riderLocation) || rider.lastLocation || null
+  };
+
+  if (dbMode === 'mongodb') {
+    const res = await mongoDb.collection('orders').findOneAndUpdate(
+      { id: orderId },
+      { $set: { delivery } },
+      { returnDocument: 'after' }
+    );
+    const { _id, ...rest } = res;
+    return rest;
+  }
+  const store = readLocalStore();
+  const ord = store.orders.find((o) => o.id === orderId);
+  if (!ord) throw new Error('Order not found');
+  ord.delivery = delivery;
+  writeLocalStore(store);
+  return ord;
+}
+
+async function updateRiderLiveLocation(orderId, lat, lng) {
+  const order = await getOrderById(orderId);
+  if (!order || !order.delivery) throw new Error('Delivery assignment not found');
+  if (!order.delivery.trackingActive || order.status === 'delivered') {
+    return { trackingActive: false, closed: true };
+  }
+  const loc = {
+    lat: Number(lat),
+    lng: Number(lng),
+    updatedAt: new Date().toISOString()
+  };
+
+  if (dbMode === 'mongodb') {
+    await mongoDb.collection('orders').updateOne(
+      { id: orderId },
+      { $set: { 'delivery.riderLocation': loc } }
+    );
+    await mongoDb.collection('riders').updateOne(
+      { id: order.delivery.riderId },
+      { $set: { lastLocation: loc } }
+    );
+  } else {
+    const store = readLocalStore();
+    const ord = store.orders.find((o) => o.id === orderId);
+    if (ord && ord.delivery) ord.delivery.riderLocation = loc;
+    const r = store.riders.find((x) => x.id === order.delivery.riderId);
+    if (r) r.lastLocation = loc;
+    writeLocalStore(store);
+  }
+  return { trackingActive: true, riderLocation: loc };
+}
+
+async function verifyPickupOtp(orderId, otpInput) {
+  const order = await getOrderById(orderId);
+  if (!order || !order.delivery) throw new Error('No rider assigned to this order');
+  if (order.delivery.pickedUpAt) return order;
+  if (String(otpInput || '').trim() !== String(order.delivery.pickupOtp)) {
+    throw new Error('Invalid 4-digit Pickup OTP. Please ask the restaurant for the correct OTP.');
+  }
+
+  const nowIso = new Date().toISOString();
+  if (dbMode === 'mongodb') {
+    const res = await mongoDb.collection('orders').findOneAndUpdate(
+      { id: orderId },
+      { $set: { status: 'out_for_delivery', 'delivery.pickedUpAt': nowIso, 'delivery.trackingActive': true } },
+      { returnDocument: 'after' }
+    );
+    const { _id, ...rest } = res;
+    return rest;
+  }
+  const store = readLocalStore();
+  const ord = store.orders.find((o) => o.id === orderId);
+  ord.status = 'out_for_delivery';
+  ord.delivery.pickedUpAt = nowIso;
+  ord.delivery.trackingActive = true;
+  writeLocalStore(store);
+  return ord;
+}
+
+async function verifyDropOtp(orderId, otpInput) {
+  const order = await getOrderById(orderId);
+  if (!order || !order.delivery) throw new Error('No rider assigned to this order');
+  if (!order.delivery.pickedUpAt) {
+    throw new Error('Please verify Pickup OTP from restaurant first.');
+  }
+  if (order.delivery.deliveredAt || order.status === 'delivered') return order;
+  if (String(otpInput || '').trim() !== String(order.delivery.dropOtp)) {
+    throw new Error('Invalid 4-digit Customer Drop OTP. Please ask the customer for their OTP.');
+  }
+
+  const nowIso = new Date().toISOString();
+  const fee = Number(order.delivery.riderFee || 30);
+
+  if (dbMode === 'mongodb') {
+    const res = await mongoDb.collection('orders').findOneAndUpdate(
+      { id: orderId },
+      {
+        $set: {
+          status: 'delivered',
+          'delivery.deliveredAt': nowIso,
+          'delivery.trackingActive': false
+        }
+      },
+      { returnDocument: 'after' }
+    );
+    await mongoDb.collection('riders').updateOne(
+      { id: order.delivery.riderId },
+      { $inc: { completedDeliveries: 1, totalEarned: fee } }
+    );
+    const { _id, ...rest } = res;
+    return rest;
+  }
+
+  const store = readLocalStore();
+  const ord = store.orders.find((o) => o.id === orderId);
+  ord.status = 'delivered';
+  ord.delivery.deliveredAt = nowIso;
+  ord.delivery.trackingActive = false;
+  const r = store.riders.find((x) => x.id === order.delivery.riderId);
+  if (r) {
+    r.completedDeliveries = Number(r.completedDeliveries || 0) + 1;
+    r.totalEarned = Number(r.totalEarned || 0) + fee;
+  }
+  writeLocalStore(store);
+  return ord;
+}
+
 module.exports = {
   initDb,
   getDbStatus,
@@ -606,7 +868,17 @@ module.exports = {
   deleteMenuItem,
   createOrder,
   getOrders,
+  getOrderById,
   updateOrderStatus,
   getDailySales,
-  getCustomers
+  getCustomers,
+  getRiders,
+  addRider,
+  updateRider,
+  deleteRider,
+  settleRiderPayout,
+  assignRiderToOrder,
+  updateRiderLiveLocation,
+  verifyPickupOtp,
+  verifyDropOtp
 };

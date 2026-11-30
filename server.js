@@ -259,12 +259,133 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, { customers, dbStatus: db.getDbStatus() });
     }
 
+    // ===== ADMIN: RIDERS MANAGEMENT =====
+    if (pathname === '/api/riders' && method === 'GET') {
+      if (!(await verifyAdmin(req))) return sendJson(res, 401, { error: 'Unauthorized' });
+      const riders = await db.getRiders();
+      return sendJson(res, 200, { riders });
+    }
+
+    if (pathname === '/api/riders' && method === 'POST') {
+      if (!(await verifyAdmin(req))) return sendJson(res, 401, { error: 'Unauthorized' });
+      const body = await parseBody(req);
+      if (!body.name || !body.phone) {
+        return sendJson(res, 400, { error: 'Rider name and mobile number are required' });
+      }
+      const rider = await db.addRider({
+        name: body.name,
+        phone: body.phone,
+        vehicleNo: body.vehicleNo || '',
+        feePerDelivery: body.feePerDelivery ?? 30
+      });
+      return sendJson(res, 201, { rider });
+    }
+
+    const riderSettleMatch = pathname.match(/^\/api\/riders\/([^/]+)\/settle$/);
+    if (riderSettleMatch && method === 'POST') {
+      if (!(await verifyAdmin(req))) return sendJson(res, 401, { error: 'Unauthorized' });
+      const riderId = decodeURIComponent(riderSettleMatch[1]);
+      const body = await parseBody(req);
+      const rider = await db.settleRiderPayout(riderId, body.amount);
+      if (!rider) return sendJson(res, 404, { error: 'Rider not found' });
+      return sendJson(res, 200, { rider });
+    }
+
+    const riderMatch = pathname.match(/^\/api\/riders\/([^/]+)$/);
+    if (riderMatch) {
+      if (!(await verifyAdmin(req))) return sendJson(res, 401, { error: 'Unauthorized' });
+      const riderId = decodeURIComponent(riderMatch[1]);
+      if (method === 'PUT') {
+        const body = await parseBody(req);
+        const rider = await db.updateRider(riderId, body);
+        if (!rider) return sendJson(res, 404, { error: 'Rider not found' });
+        return sendJson(res, 200, { rider });
+      }
+      if (method === 'DELETE') {
+        const deleted = await db.deleteRider(riderId);
+        if (!deleted) return sendJson(res, 404, { error: 'Rider not found' });
+        return sendJson(res, 200, { deleted: true });
+      }
+    }
+
+    // Admin: Assign rider to order (generates 4-digit pickupOtp & dropOtp)
+    const assignMatch = pathname.match(/^\/api\/orders\/([^/]+)\/assign-rider$/);
+    if (assignMatch && method === 'POST') {
+      if (!(await verifyAdmin(req))) return sendJson(res, 401, { error: 'Unauthorized' });
+      const orderId = decodeURIComponent(assignMatch[1]);
+      const body = await parseBody(req);
+      if (!body.riderId) return sendJson(res, 400, { error: 'riderId is required' });
+      const order = await db.assignRiderToOrder(orderId, body.riderId);
+      return sendJson(res, 200, { order });
+    }
+
+    // ===== RIDER DELIVERY & LIVE TRACKING PORTAL APIs =====
+    const delivGetMatch = pathname.match(/^\/api\/delivery\/([^/]+)$/);
+    if (delivGetMatch && method === 'GET') {
+      const orderId = decodeURIComponent(delivGetMatch[1]);
+      const order = await db.getOrderById(orderId);
+      if (!order || !order.delivery) {
+        return sendJson(res, 404, { error: 'Delivery assignment not found' });
+      }
+      const settings = await db.getSettings();
+      // Hide secret OTPs from rider API response so rider must get them from restaurant & customer
+      const { pickupOtp, dropOtp, ...safeDelivery } = order.delivery;
+      return sendJson(res, 200, {
+        restaurant: {
+          name: settings.restaurantName,
+          address: settings.restaurantAddress,
+          whatsappNumber: settings.whatsappNumber,
+          currency: settings.currency
+        },
+        order: {
+          id: order.id,
+          status: order.status,
+          items: order.items,
+          total: order.total,
+          customer: order.customer,
+          delivery: safeDelivery
+        }
+      });
+    }
+
+    const delivLocMatch = pathname.match(/^\/api\/delivery\/([^/]+)\/location$/);
+    if (delivLocMatch && method === 'POST') {
+      const orderId = decodeURIComponent(delivLocMatch[1]);
+      const body = await parseBody(req);
+      if (body.lat === undefined || body.lng === undefined) {
+        return sendJson(res, 400, { error: 'lat and lng required' });
+      }
+      const result = await db.updateRiderLiveLocation(orderId, body.lat, body.lng);
+      return sendJson(res, 200, result);
+    }
+
+    const delivPickupMatch = pathname.match(/^\/api\/delivery\/([^/]+)\/verify-pickup$/);
+    if (delivPickupMatch && method === 'POST') {
+      const orderId = decodeURIComponent(delivPickupMatch[1]);
+      const body = await parseBody(req);
+      const order = await db.verifyPickupOtp(orderId, body.otp);
+      const { pickupOtp, dropOtp, ...safeDelivery } = order.delivery;
+      return sendJson(res, 200, { ok: true, status: order.status, delivery: safeDelivery });
+    }
+
+    const delivDropMatch = pathname.match(/^\/api\/delivery\/([^/]+)\/verify-drop$/);
+    if (delivDropMatch && method === 'POST') {
+      const orderId = decodeURIComponent(delivDropMatch[1]);
+      const body = await parseBody(req);
+      const order = await db.verifyDropOtp(orderId, body.otp);
+      const { pickupOtp, dropOtp, ...safeDelivery } = order.delivery;
+      return sendJson(res, 200, { ok: true, status: order.status, delivery: safeDelivery });
+    }
+
     // Static routes
     if (pathname === '/' || pathname === '/index.html') {
       return serveStatic(res, 'index.html');
     }
     if (pathname === '/admin' || pathname === '/admin.html') {
       return serveStatic(res, 'admin.html');
+    }
+    if (pathname === '/rider' || pathname === '/rider.html') {
+      return serveStatic(res, 'rider.html');
     }
     return serveStatic(res, pathname.replace(/^\/+/, ''));
   } catch (err) {
