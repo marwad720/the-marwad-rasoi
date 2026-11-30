@@ -252,6 +252,32 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, { sales, dbStatus: db.getDbStatus() });
     }
 
+    // Admin: Daily Expenses (Staff, Vegetables, Grocery, Other)
+    if (pathname === '/api/expenses' && method === 'GET') {
+      if (!(await verifyAdmin(req))) return sendJson(res, 401, { error: 'Unauthorized' });
+      const data = await db.getExpenses();
+      return sendJson(res, 200, data);
+    }
+
+    if (pathname === '/api/expenses' && method === 'POST') {
+      if (!(await verifyAdmin(req))) return sendJson(res, 401, { error: 'Unauthorized' });
+      const body = await parseBody(req);
+      if (body.amount === undefined || Number(body.amount) <= 0) {
+        return sendJson(res, 400, { error: 'Valid expense amount is required' });
+      }
+      const expense = await db.addExpense(body);
+      return sendJson(res, 201, { expense });
+    }
+
+    const expMatch = pathname.match(/^\/api\/expenses\/([^/]+)$/);
+    if (expMatch && method === 'DELETE') {
+      if (!(await verifyAdmin(req))) return sendJson(res, 401, { error: 'Unauthorized' });
+      const expenseId = decodeURIComponent(expMatch[1]);
+      const deleted = await db.deleteExpense(expenseId);
+      if (!deleted) return sendJson(res, 404, { error: 'Expense not found' });
+      return sendJson(res, 200, { deleted: true });
+    }
+
     // Admin: Customers Directory (name, mobile no, address, location, orders, total spent)
     if (pathname === '/api/customers' && method === 'GET') {
       if (!(await verifyAdmin(req))) return sendJson(res, 401, { error: 'Unauthorized' });

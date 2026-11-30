@@ -157,6 +157,7 @@ const DEFAULT_STORE = {
   orders: [],
   customers: [],
   riders: [],
+  expenses: [],
   orderCounter: 1001
 };
 
@@ -208,6 +209,7 @@ function readLocalStore() {
     if (!Array.isArray(data.customers)) data.customers = [];
     if (!Array.isArray(data.orders)) data.orders = [];
     if (!Array.isArray(data.riders)) data.riders = [];
+    if (!Array.isArray(data.expenses)) data.expenses = [];
     return data;
   } catch (_) {
     fs.writeFileSync(STORE_FILE, JSON.stringify(DEFAULT_STORE, null, 2), 'utf8');
@@ -857,6 +859,88 @@ async function verifyDropOtp(orderId, otpInput) {
   return ord;
 }
 
+// ===== DAILY EXPENSES =====
+async function getExpenses(limit = 500) {
+  const expenses = dbMode === 'mongodb'
+    ? (await mongoDb.collection('expenses').find({}).sort({ date: -1, createdAt: -1 }).limit(limit).toArray()).map(({ _id, ...rest }) => rest)
+    : [...readLocalStore().expenses].sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.createdAt || '').localeCompare(a.createdAt || '')).slice(0, limit);
+
+  const todayKey = getISTDateKey();
+  const monthPrefix = todayKey.slice(0, 7); // YYYY-MM
+
+  let todayTotal = 0;
+  let monthTotal = 0;
+  let allTimeTotal = 0;
+  const byCategory = {};
+  const byDateMap = new Map();
+
+  for (const e of expenses) {
+    const amt = Number(e.amount || 0);
+    const dk = e.date || getISTDateKey(e.createdAt);
+    const cat = e.category || 'Other';
+
+    allTimeTotal += amt;
+    if (dk === todayKey) todayTotal += amt;
+    if (dk.startsWith(monthPrefix)) monthTotal += amt;
+    byCategory[cat] = (byCategory[cat] || 0) + amt;
+
+    if (!byDateMap.has(dk)) byDateMap.set(dk, { date: dk, count: 0, total: 0 });
+    const row = byDateMap.get(dk);
+    row.count += 1;
+    row.total += amt;
+  }
+
+  return {
+    expenses,
+    summary: {
+      todayKey,
+      todayTotal,
+      monthTotal,
+      allTimeTotal,
+      byCategory,
+      byDate: Array.from(byDateMap.values()).sort((a, b) => b.date.localeCompare(a.date))
+    }
+  };
+}
+
+async function addExpense({ date, category, title, amount, paymentMode, notes }) {
+  const amt = Number(amount);
+  if (!(amt > 0)) throw new Error('Amount must be greater than 0');
+  const nowIso = new Date().toISOString();
+  const expense = {
+    id: 'EXP-' + Date.now(),
+    date: String(date || getISTDateKey(nowIso)).trim(),
+    category: String(category || 'Other').trim(),
+    title: String(title || '').trim() || String(category || 'Expense'),
+    amount: amt,
+    paymentMode: String(paymentMode || 'Cash').trim(),
+    notes: String(notes || '').trim(),
+    createdAt: nowIso
+  };
+
+  if (dbMode === 'mongodb') {
+    await mongoDb.collection('expenses').insertOne({ ...expense });
+    return expense;
+  }
+  const store = readLocalStore();
+  store.expenses.unshift(expense);
+  writeLocalStore(store);
+  return expense;
+}
+
+async function deleteExpense(expenseId) {
+  if (dbMode === 'mongodb') {
+    const res = await mongoDb.collection('expenses').deleteOne({ id: expenseId });
+    return res.deletedCount > 0;
+  }
+  const store = readLocalStore();
+  const idx = store.expenses.findIndex((e) => e.id === expenseId);
+  if (idx === -1) return false;
+  store.expenses.splice(idx, 1);
+  writeLocalStore(store);
+  return true;
+}
+
 module.exports = {
   initDb,
   getDbStatus,
@@ -880,5 +964,8 @@ module.exports = {
   assignRiderToOrder,
   updateRiderLiveLocation,
   verifyPickupOtp,
-  verifyDropOtp
+  verifyDropOtp,
+  getExpenses,
+  addExpense,
+  deleteExpense
 };
