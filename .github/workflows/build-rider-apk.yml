@@ -1,0 +1,250 @@
+name: Build Delivery Rider Android APK (Marwad Rasoi Rider)
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/build-rider-apk.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  build-rider-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Generate Native Android Delivery Rider App Project
+        run: |
+          mkdir -p rider-apk/app/src/main/java/com/marwadrasoi/rider
+          mkdir -p rider-apk/app/src/main/res/values
+          mkdir -p rider-apk/app/src/main/res/drawable
+
+          cat << 'EOF' | sed 's/^          //' > rider-apk/settings.gradle
+          pluginManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+          rootProject.name = "MarwadRasoiRider"
+          include ':app'
+          EOF
+
+          cat << 'EOF' | sed 's/^          //' > rider-apk/build.gradle
+          plugins {
+              id 'com.android.application' version '8.4.2' apply false
+          }
+          EOF
+
+          cat << 'EOF' | sed 's/^          //' > rider-apk/gradle.properties
+          org.gradle.jvmargs=-Xmx2048m
+          android.useAndroidX=true
+          EOF
+
+          cat << 'EOF' | sed 's/^          //' > rider-apk/app/build.gradle
+          plugins {
+              id 'com.android.application'
+          }
+          android {
+              namespace 'com.marwadrasoi.rider'
+              compileSdk 34
+              defaultConfig {
+                  applicationId "com.marwadrasoi.rider"
+                  minSdk 23
+                  targetSdk 34
+                  versionCode 1
+                  versionName "1.0"
+              }
+              buildTypes {
+                  release {
+                      minifyEnabled false
+                  }
+              }
+              compileOptions {
+                  sourceCompatibility JavaVersion.VERSION_17
+                  targetCompatibility JavaVersion.VERSION_17
+              }
+          }
+          dependencies {
+              implementation 'androidx.appcompat:appcompat:1.6.1'
+          }
+          EOF
+
+          cat << 'EOF' | sed 's/^          //' > rider-apk/app/src/main/res/values/strings.xml
+          <resources>
+              <string name="app_name">Marwad Rasoi Rider</string>
+          </resources>
+          EOF
+
+          cat << 'EOF' | sed 's/^          //' > rider-apk/app/src/main/res/drawable/ic_launcher_rider.xml
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="108dp"
+              android:height="108dp"
+              android:viewportWidth="108"
+              android:viewportHeight="108">
+              <path android:fillColor="#15803D" android:pathData="M0,0h108v108h-108z"/>
+              <path android:fillColor="#FFFFFF" android:pathData="M54,24c-16.57,0 -30,13.43 -30,30s13.43,30 30,30s30,-13.43 30,-30S70.57,24 54,24zM54,74c-11.05,0 -20,-8.95 -20,-20s8.95,-20 20,-20s20,8.95 20,20S65.05,74 54,74z"/>
+              <path android:fillColor="#FDE047" android:pathData="M50,38h8v32h-8z"/>
+          </vector>
+          EOF
+
+          cat << 'EOF' | sed 's/^          //' > rider-apk/app/src/main/AndroidManifest.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <uses-permission android:name="android.permission.INTERNET" />
+              <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+              <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+              <uses-permission android:name="android.permission.VIBRATE" />
+              <uses-permission android:name="android.permission.WAKE_LOCK" />
+
+              <application
+                  android:label="@string/app_name"
+                  android:icon="@drawable/ic_launcher_rider"
+                  android:usesCleartextTraffic="true"
+                  android:theme="@style/Theme.AppCompat.Light.NoActionBar">
+                  <activity
+                      android:name=".MainActivity"
+                      android:exported="true"
+                      android:launchMode="singleTop"
+                      android:configChanges="orientation|screenSize|keyboardHidden">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          EOF
+
+          cat << 'EOF' | sed 's/^          //' > rider-apk/app/src/main/java/com/marwadrasoi/rider/MainActivity.java
+          package com.marwadrasoi.rider;
+
+          import android.Manifest;
+          import android.annotation.SuppressLint;
+          import android.content.Intent;
+          import android.content.pm.PackageManager;
+          import android.net.Uri;
+          import android.os.Bundle;
+          import android.view.WindowManager;
+          import android.webkit.GeolocationPermissions;
+          import android.webkit.WebChromeClient;
+          import android.webkit.WebResourceRequest;
+          import android.webkit.WebSettings;
+          import android.webkit.WebView;
+          import android.webkit.WebViewClient;
+          import androidx.appcompat.app.AppCompatActivity;
+          import androidx.core.app.ActivityCompat;
+          import androidx.core.content.ContextCompat;
+
+          public class MainActivity extends AppCompatActivity {
+              private static final String START_URL = "https://the-marwad-rasoi.onrender.com/rider.html";
+              private static final int LOC_PERM_REQ = 2001;
+              private WebView webView;
+
+              @SuppressLint("SetJavaScriptEnabled")
+              @Override
+              protected void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+                  getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+
+                  if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION)
+                          != PackageManager.PERMISSION_GRANTED) {
+                      ActivityCompat.requestPermissions(this,
+                              new String[]{Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION},
+                              LOC_PERM_REQ);
+                  }
+
+                  webView = new WebView(this);
+                  setContentView(webView);
+
+                  WebSettings s = webView.getSettings();
+                  s.setJavaScriptEnabled(true);
+                  s.setDomStorageEnabled(true);
+                  s.setDatabaseEnabled(true);
+                  s.setGeolocationEnabled(true);
+                  s.setMediaPlaybackRequiresUserGesture(false);
+                  s.setUseWideViewPort(true);
+                  s.setLoadWithOverviewMode(true);
+
+                  webView.setWebViewClient(new WebViewClient() {
+                      @Override
+                      public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                          Uri uri = request.getUrl();
+                          String url = uri.toString();
+                          if (url.startsWith("tel:") || url.startsWith("whatsapp:")
+                                  || url.contains("wa.me") || url.contains("api.whatsapp.com")
+                                  || url.contains("maps.google.com") || url.contains("google.com/maps")
+                                  || url.startsWith("geo:")) {
+                              try {
+                                  Intent intent = new Intent(Intent.ACTION_VIEW, uri);
+                                  startActivity(intent);
+                                  return true;
+                              } catch (Exception ignored) {}
+                          }
+                          return false;
+                      }
+                  });
+
+                  webView.setWebChromeClient(new WebChromeClient() {
+                      @Override
+                      public void onGeolocationPermissionsShowPrompt(String origin, GeolocationPermissions.Callback callback) {
+                          callback.invoke(origin, true, false);
+                      }
+                  });
+
+                  webView.loadUrl(START_URL);
+              }
+
+              @Override
+              public void onBackPressed() {
+                  if (webView != null && webView.canGoBack()) {
+                      webView.goBack();
+                  } else {
+                      super.onBackPressed();
+                  }
+              }
+          }
+          EOF
+
+      - name: Build Rider Android APK
+        working-directory: rider-apk
+        run: gradle assembleDebug --no-daemon
+
+      - name: Copy Rider APK to release filename
+        run: cp rider-apk/app/build/outputs/apk/debug/app-debug.apk MarwadRasoiRider.apk
+
+      - name: Upload Rider APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MarwadRasoiRider-APK
+          path: MarwadRasoiRider.apk
+
+      - name: Publish Direct Download Release for Rider APK
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0-rider-apk
+          name: THE MARWAD RASOI — Delivery Rider Android App (APK)
+          body: Download `MarwadRasoiRider.apk` on your delivery rider's Android phone. Shows assigned orders, Restaurant Pickup Location & Navigation, Customer Drop Location & Navigation, Live GPS Tracking, 4-Digit Pickup/Drop OTPs, and Rider Earnings.
+          files: MarwadRasoiRider.apk
