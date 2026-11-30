@@ -706,9 +706,17 @@
     });
   }
 
+  function normalizeWaPhone(raw) {
+    let d = cleanPhone(raw);
+    if (d.startsWith('00')) d = d.slice(2);
+    if (d.length === 11 && d.startsWith('0')) d = d.slice(1);
+    if (d.length === 13 && d.startsWith('910')) d = '91' + d.slice(3);
+    if (d.length === 10) d = '91' + d;
+    return d;
+  }
+
   function buildWaHref(phone, text) {
-    let p = cleanPhone(phone);
-    if (p.length === 10) p = '91' + p;
+    const p = normalizeWaPhone(phone);
     return `https://wa.me/${p}?text=${encodeURIComponent(text)}`;
   }
 
@@ -1293,11 +1301,21 @@
     }
     msgLines.push(`📲 Please scan our *Payment QR* and share the payment screenshot here to confirm your order!`);
 
-    let custPhone = cleanPhone(order.customer.phone);
-    if (custPhone.length === 10) custPhone = '91' + custPhone;
-    const waUrl = `https://wa.me/${custPhone}?text=${encodeURIComponent(msgLines.join('\n'))}`;
+    const custPhone = normalizeWaPhone(order.customer.phone);
+    const fullMsg = msgLines.join('\n');
+    const phoneInput = document.getElementById('payModalPhoneInput');
     const sendBtn = document.getElementById('sendPayWaBtn');
-    sendBtn.href = waUrl;
+
+    function syncPayWaHref(num) {
+      const clean = normalizeWaPhone(num);
+      sendBtn.href = `https://wa.me/${clean}?text=${encodeURIComponent(fullMsg)}`;
+    }
+
+    if (phoneInput) {
+      phoneInput.value = custPhone;
+      phoneInput.oninput = () => syncPayWaHref(phoneInput.value);
+    }
+    syncPayWaHref(custPhone);
     sendBtn.onclick = async () => {
       if (order.status === 'pending_payment') {
         try {
@@ -1609,8 +1627,7 @@
 
     list.innerHTML = filtered
       .map((c) => {
-        let waPhone = cleanPhone(c.phone);
-        if (waPhone.length === 10) waPhone = '91' + waPhone;
+        const waPhone = normalizeWaPhone(c.phone);
         const waLink = `https://wa.me/${waPhone}`;
         return `
           <div class="card">
