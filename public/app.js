@@ -1,6 +1,9 @@
 (() => {
   'use strict';
 
+  const urlParams = new URLSearchParams(location.search);
+  const tableNoParam = (urlParams.get('table') || '').trim();
+
   const state = {
     settings: {
       restaurantName: 'Digital Menu',
@@ -12,6 +15,8 @@
     },
     menu: [],
     cart: {}, // { itemId: qty }
+    tableNo: tableNoParam,
+    liveTable: null,
     activeCategory: 'All',
     vegOnly: false,
     searchQuery: '',
@@ -93,6 +98,9 @@
     const items = getCartItems();
     const subtotal = items.reduce((sum, i) => sum + i.price * i.qty, 0);
     const totalQty = items.reduce((sum, i) => sum + i.qty, 0);
+    if (state.tableNo) {
+      return { items, totalQty, subtotal, deliveryFee: 0, total: subtotal };
+    }
     const freeAbove = Number(state.settings.freeDeliveryAbove || 0);
     const fee = freeAbove > 0 && subtotal >= freeAbove ? 0 : Number(state.settings.deliveryFee || 0);
     return { items, totalQty, subtotal, deliveryFee: subtotal > 0 ? fee : 0, total: subtotal + (subtotal > 0 ? fee : 0) };
@@ -428,6 +436,17 @@
           total: bill.total,
           customer: payload.customer
         };
+      } else if (state.tableNo) {
+        const resp = await fetch(`/api/tables/${encodeURIComponent(state.tableNo)}/customer-order`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const data = await resp.json();
+        if (!resp.ok) throw new Error(data.error || 'Failed to add to table order');
+        order = data.order;
+        state.liveTable = data.table;
+        renderLiveTableBanner();
       } else {
         const resp = await fetch('/api/orders', {
           method: 'POST',
@@ -494,9 +513,77 @@
   });
   el.newOrderBtn.addEventListener('click', closeModal);
 
+  // Live Synced Table Banner (syncs Waiter manual additions/removals & Customer QR orders every 5s)
+  function renderLiveTableBanner() {
+    const box = document.getElementById('liveTableBanner');
+    if (!box || !state.tableNo) return;
+    box.style.display = 'block';
+    const tbl = state.liveTable;
+    if (!tbl || !tbl.items || tbl.items.length === 0) {
+      box.innerHTML = `
+        <div class="card" style="background:#fff7ed;border:1.5px solid #fdba74;margin-bottom:0;padding:12px 14px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+            <strong>🪑 Dine-In: Table ${escapeHtml(state.tableNo)}</strong>
+            <span style="font-size:0.78rem;color:var(--veg);font-weight:700;">🟢 Live Synced with Waiter</span>
+          </div>
+          <p style="font-size:0.82rem;color:var(--text-muted);margin-top:4px;">
+            Items you order here OR items your waiter adds/removes for Table ${escapeHtml(state.tableNo)} will automatically appear in your live table bill.
+          </p>
+        </div>`;
+      return;
+    }
+
+    const itemsHtml = tbl.items
+      .map(
+        (i) => `
+      <div style="display:flex;justify-content:space-between;align-items:center;font-size:0.86rem;padding:4px 0;border-bottom:1px dashed #fed7aa;">
+        <span>
+          ${escapeHtml(i.name)} × <strong>${i.qty}</strong>
+          <span style="font-size:0.72rem;background:#fff;border:1px solid #fdba74;border-radius:999px;padding:1px 6px;margin-left:4px;color:#9a3412;">
+            ${i.addedBy === 'waiter' ? 'Waiter' : 'QR'}
+          </span>
+        </span>
+        <strong>${formatMoney(i.price * i.qty)}</strong>
+      </div>`
+      )
+      .join('');
+
+    box.innerHTML = `
+      <div class="card" style="background:#fff7ed;border:1.5px solid #fb923c;margin-bottom:0;padding:14px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+          <strong style="font-size:1rem;">🪑 Table ${escapeHtml(state.tableNo)} — Live Bill</strong>
+          <span style="font-size:0.76rem;color:var(--veg);font-weight:700;">🟢 Synced with Waiter (5s)</span>
+        </div>
+        ${itemsHtml}
+        <div style="display:flex;justify-content:space-between;font-weight:900;font-size:1rem;margin-top:8px;color:var(--primary);">
+          <span>Current Table Total</span>
+          <span>${formatMoney(tbl.subtotal)}</span>
+        </div>
+      </div>`;
+  }
+
+  async function syncLiveTable() {
+    if (!state.tableNo || state.staticMode) return;
+    try {
+      const resp = await fetch(`/api/tables/${encodeURIComponent(state.tableNo)}?_t=${Date.now()}`, { cache: 'no-store' });
+      if (resp.ok) {
+        const data = await resp.json();
+        state.liveTable = data.table;
+        renderLiveTableBanner();
+      }
+    } catch (_) {}
+  }
+
   // Init
   async function init() {
     loadSavedCustomer();
+    if (state.tableNo) {
+      el.custAddress.value = `Dine-In — Table ${state.tableNo}`;
+      const locBox = document.querySelector('.location-box');
+      if (locBox) locBox.style.display = 'none';
+      const statusPill = document.querySelector('.status-pill');
+      if (statusPill) statusPill.innerHTML = `<span class="status-dot"></span> 🪑 Dine-In: Table ${escapeHtml(state.tableNo)}`;
+    }
     try {
       let data = null;
       try {
@@ -522,6 +609,11 @@
       renderCategories();
       renderMenu();
       renderCartBar();
+
+      if (state.tableNo && !state.staticMode) {
+        await syncLiveTable();
+        setInterval(syncLiveTable, 5000);
+      }
     } catch (err) {
       el.menuContainer.innerHTML = `<p style="text-align:center;color:var(--nonveg);padding:40px;">Failed to load menu. Is the server running?</p>`;
     }

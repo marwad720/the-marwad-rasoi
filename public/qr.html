@@ -31,6 +31,7 @@
   <script src="./qr-lib.js"></script>
   <script>
     (async () => {
+      const tableNo = (new URLSearchParams(location.search).get('table') || '').trim();
       let targetUrl = location.origin;
       try {
         const cfg = await (await fetch('/api/config')).json();
@@ -48,6 +49,11 @@
         } catch (_) {}
       }
 
+      if (tableNo) {
+        targetUrl = targetUrl.replace(/\/+$/, '') + '/?table=' + encodeURIComponent(tableNo);
+        document.getElementById('restTagline').innerHTML = `<strong style="font-size:1.05rem;color:var(--primary);">🪑 TABLE ${tableNo} — SCAN FOR DIGITAL MENU</strong>`;
+      }
+
       const canvas = document.getElementById('qrCanvas');
       window.QRCodeGen.renderToCanvas(canvas, targetUrl, { size: 270, margin: 4 });
       document.getElementById('qrUrlText').textContent = targetUrl;
@@ -55,7 +61,7 @@
       document.getElementById('downloadBtn').addEventListener('click', () => {
         const a = document.createElement('a');
         a.href = canvas.toDataURL('image/png');
-        a.download = 'the-marwad-rasoi-menu-qr.png';
+        a.download = tableNo ? `the-marwad-rasoi-table-${tableNo}-qr.png` : 'the-marwad-rasoi-menu-qr.png';
         a.click();
       });
     })();

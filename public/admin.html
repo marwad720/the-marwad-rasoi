@@ -66,6 +66,7 @@
     <nav class="admin-nav">
       <div class="admin-nav-inner">
         <button class="tab-btn active" data-tab="orders">📦 Live Orders (<span id="orderCountBadge">0</span>)</button>
+        <button class="tab-btn" data-tab="tables">🪑 Tables (<span id="occupiedTablesBadge">0</span>)</button>
         <button class="tab-btn" data-tab="riders">🛵 Riders (<span id="riderCountBadge">0</span>)</button>
         <button class="tab-btn" data-tab="sales">📊 Daily Sales</button>
         <button class="tab-btn" data-tab="expenses">💸 Expenses</button>
@@ -89,6 +90,23 @@
           <button id="refreshOrdersBtn" class="btn-secondary" type="button">🔄 Sync Now</button>
         </div>
         <div id="ordersList"></div>
+      </section>
+
+      <!-- TAB: SYNCED DINE-IN TABLES (WAITER + CUSTOMER QR) -->
+      <section id="tab-tables" class="tab-panel" style="display:none;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;flex-wrap:wrap;gap:10px;">
+          <div>
+            <h2 style="font-size:1.15rem;">🪑 Synced Dine-In Tables (Waiter + Customer QR)</h2>
+            <div style="font-size:0.8rem;color:var(--text-muted);">
+              Any item added or removed by a waiter here syncs live with the customer's Table QR menu every 5 seconds.
+            </div>
+          </div>
+          <button id="refreshTablesBtn" class="btn-secondary" type="button">🔄 Refresh Tables</button>
+        </div>
+
+        <div id="tablesGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(135px,1fr));gap:10px;margin-bottom:16px;"></div>
+
+        <div id="selectedTablePanel" class="card" style="display:none;"></div>
       </section>
 
       <!-- TAB: RIDERS & PAYOUTS -->
