@@ -15,8 +15,11 @@
   let alarmEnabled = true;
   let audioCtx = null;
   let alarmInterval = null;
+  let timerInterval = null;
   let titleFlashInterval = null;
   let pollInterval = null;
+  let alarmStartedAt = 0;
+  let ringCount = 0;
   let knownOrderIds = new Set();
   let unseenOrders = [];
   const baseTitle = document.title;
@@ -34,49 +37,91 @@
     window.addEventListener(evt, () => ensureAudioCtx(), { once: true, passive: true });
   });
 
+  // Swiggy / Zomato Partner style bright rapid trilling order ringtone
   function playLoudOrderSiren() {
     if (!alarmEnabled) return;
     const ctx = ensureAudioCtx();
     if (!ctx) return;
     const now = ctx.currentTime;
 
-    // Distinct loud 4-beep kitchen bell / siren burst (impossible to miss)
-    const pattern = [
-      { f: 987.77, t: 0.0, d: 0.18 },   // B5
-      { f: 1318.51, t: 0.2, d: 0.18 },  // E6
-      { f: 1567.98, t: 0.4, d: 0.22 },  // G6
-      { f: 1318.51, t: 0.66, d: 0.18 }, // E6
-      { f: 1567.98, t: 0.88, d: 0.32 }  // G6 long
+    // Rapid energetic Swiggy/Zomato Partner dual-chime trill (bright bell + urgent ring)
+    const notes = [
+      { f: 1174.66, t: 0.00, d: 0.10 }, // D6
+      { f: 1567.98, t: 0.11, d: 0.10 }, // G6
+      { f: 1975.53, t: 0.22, d: 0.14 }, // B6
+      { f: 1567.98, t: 0.37, d: 0.09 }, // G6
+      { f: 1975.53, t: 0.47, d: 0.20 }, // B6
+      // Second rapid double-ring burst
+      { f: 1318.51, t: 0.74, d: 0.10 }, // E6
+      { f: 1760.00, t: 0.85, d: 0.10 }, // A6
+      { f: 2093.00, t: 0.96, d: 0.28 }  // C7 resonant bell
     ];
 
-    pattern.forEach(({ f, t, d }) => {
-      const osc1 = ctx.createOscillator();
-      const osc2 = ctx.createOscillator();
+    notes.forEach(({ f, t, d }) => {
+      const oscMain = ctx.createOscillator();
+      const oscHarm = ctx.createOscillator();
       const gain = ctx.createGain();
-      osc1.type = 'sawtooth';
-      osc2.type = 'square';
-      osc1.frequency.setValueAtTime(f, now + t);
-      osc2.frequency.setValueAtTime(f * 1.5, now + t);
+
+      oscMain.type = 'triangle';
+      oscHarm.type = 'sawtooth';
+      oscMain.frequency.setValueAtTime(f, now + t);
+      oscHarm.frequency.setValueAtTime(f * 2, now + t);
 
       gain.gain.setValueAtTime(0.001, now + t);
-      gain.gain.linearRampToValueAtTime(0.32, now + t + 0.02);
+      gain.gain.linearRampToValueAtTime(0.42, now + t + 0.015);
       gain.gain.exponentialRampToValueAtTime(0.001, now + t + d);
 
-      osc1.connect(gain);
-      osc2.connect(gain);
+      const harmGain = ctx.createGain();
+      harmGain.gain.setValueAtTime(0.18, now + t);
+
+      oscMain.connect(gain);
+      oscHarm.connect(harmGain);
+      harmGain.connect(gain);
       gain.connect(ctx.destination);
 
-      osc1.start(now + t);
-      osc2.start(now + t);
-      osc1.stop(now + t + d + 0.02);
-      osc2.stop(now + t + d + 0.02);
+      oscMain.start(now + t);
+      oscHarm.start(now + t);
+      oscMain.stop(now + t + d + 0.02);
+      oscHarm.stop(now + t + d + 0.02);
     });
+
+    // Speak voice alert on 1st ring and every 4th ring (like partner tablets)
+    ringCount += 1;
+    if ((ringCount === 1 || ringCount % 4 === 0) && 'speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.cancel();
+        const utter = new SpeechSynthesisUtterance(
+          `New order received at ${currentSettings.restaurantName || 'restaurant'}`
+        );
+        utter.rate = 1.05;
+        utter.volume = 1.0;
+        window.speechSynthesis.speak(utter);
+      } catch (_) {}
+    }
 
     if (navigator.vibrate) {
       try {
-        navigator.vibrate([350, 150, 350, 150, 500]);
+        navigator.vibrate([300, 100, 300, 100, 450]);
       } catch (_) {}
     }
+  }
+
+  function renderSwiggyOverlay() {
+    const overlay = document.getElementById('swiggyAlertOverlay');
+    if (!overlay || unseenOrders.length === 0) return;
+    const latest = unseenOrders[0];
+    document.getElementById('swiggyOrderId').textContent =
+      unseenOrders.length > 1 ? `${latest.id} (+${unseenOrders.length - 1} more)` : latest.id;
+    document.getElementById('swiggyOrderTotal').textContent = formatMoney(latest.total);
+    document.getElementById('swiggyCustomerInfo').innerHTML = `
+      <div><strong>👤 ${escapeHtml(latest.customer.name)}</strong> • 📞 ${escapeHtml(latest.customer.phone)}</div>
+      <div style="color:var(--text-muted);margin-top:3px;">🏠 ${escapeHtml(latest.customer.address || '')}</div>
+    `;
+    const items = Array.isArray(latest.items) ? latest.items : [];
+    document.getElementById('swiggyItemsList').innerHTML = items.length
+      ? items.map((i) => `<div style="display:flex;justify-content:space-between;padding:2px 0;"><span>${escapeHtml(i.name)} × <strong>${i.qty}</strong></span><span>${formatMoney(i.price * i.qty)}</span></div>`).join('')
+      : `<div style="color:var(--text-muted);">Tap Accept below to view full order details.</div>`;
+    overlay.style.display = 'flex';
   }
 
   function startContinuousAlarm(newOrdersList) {
@@ -92,29 +137,50 @@
       banner.style.display = 'block';
     }
 
+    renderSwiggyOverlay();
+
+    if (!alarmStartedAt) alarmStartedAt = Date.now();
+    ringCount = 0;
     playLoudOrderSiren();
+
     if (!alarmInterval) {
+      const header = document.getElementById('swiggyAlertHeader');
+      let pulse = false;
       alarmInterval = setInterval(() => {
         playLoudOrderSiren();
-        if (banner) {
-          banner.style.background = banner.style.background === 'rgb(234, 88, 12)' ? '#dc2626' : '#ea580c';
+        pulse = !pulse;
+        if (banner) banner.style.background = pulse ? '#ea580c' : '#dc2626';
+        if (header) {
+          header.style.background = pulse
+            ? 'linear-gradient(135deg,#fc8019,#e23744)'
+            : 'linear-gradient(135deg,#e23744,#fc8019)';
         }
-      }, 2200);
+      }, 1700);
+    }
+
+    if (!timerInterval) {
+      timerInterval = setInterval(() => {
+        const secs = Math.floor((Date.now() - alarmStartedAt) / 1000);
+        const mm = String(Math.floor(secs / 60)).padStart(2, '0');
+        const ss = String(secs % 60).padStart(2, '0');
+        const tEl = document.getElementById('swiggyAlertTimer');
+        if (tEl) tEl.textContent = `⏱️ Ringing: ${mm}:${ss}`;
+      }, 1000);
     }
 
     if (!titleFlashInterval) {
       let toggle = false;
       titleFlashInterval = setInterval(() => {
         toggle = !toggle;
-        document.title = toggle ? `🚨 NEW ORDER (${unseenOrders.length})!` : baseTitle;
-      }, 900);
+        document.title = toggle ? `🔔 NEW ORDER (${unseenOrders.length})!` : baseTitle;
+      }, 800);
     }
 
     // Browser push notification if allowed
     if ('Notification' in window && Notification.permission === 'granted' && newOrdersList[0]) {
       const o = newOrdersList[0];
       try {
-        new Notification(`🚨 New Order ${o.id} — ${currentSettings.restaurantName || 'Restaurant'}`, {
+        new Notification(`🔔 New Order ${o.id} — ${currentSettings.restaurantName || 'Restaurant'}`, {
           body: `${o.customer.name} (${o.customer.phone}) • ${formatMoney(o.total)}`
         });
       } catch (_) {}
@@ -123,17 +189,28 @@
 
   function stopContinuousAlarm() {
     unseenOrders = [];
+    alarmStartedAt = 0;
+    ringCount = 0;
     if (alarmInterval) {
       clearInterval(alarmInterval);
       alarmInterval = null;
+    }
+    if (timerInterval) {
+      clearInterval(timerInterval);
+      timerInterval = null;
     }
     if (titleFlashInterval) {
       clearInterval(titleFlashInterval);
       titleFlashInterval = null;
     }
+    if ('speechSynthesis' in window) {
+      try { window.speechSynthesis.cancel(); } catch (_) {}
+    }
     document.title = baseTitle;
     const banner = document.getElementById('newOrderBanner');
     if (banner) banner.style.display = 'none';
+    const overlay = document.getElementById('swiggyAlertOverlay');
+    if (overlay) overlay.style.display = 'none';
   }
 
   function startOrderPolling() {
@@ -279,25 +356,30 @@
     ensureAudioCtx();
     startContinuousAlarm([
       {
-        id: 'TEST-ORDER',
-        total: 499,
-        customer: { name: 'Test Customer', phone: '+91 9876543210' }
+        id: 'ORD-TEST',
+        total: 538,
+        items: [
+          { name: 'Paneer Tikka Platter', qty: 1, price: 249 },
+          { name: 'Butter Paneer Masala', qty: 1, price: 289 }
+        ],
+        customer: { name: 'Rahul Sharma', phone: '+91 9876543210', address: 'Near Rangoli Garden, Jaipur' }
       }
     ]);
-    showToast('Testing continuous alarm — click "Mark Seen & Stop Alarm" to silence');
   });
 
-  document.getElementById('ackOrderBtn').addEventListener('click', () => {
+  function acknowledgeOrdersAndOpenTab() {
     stopContinuousAlarm();
-    // Switch to Orders tab automatically
     document.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('active'));
     document.querySelectorAll('.tab-panel').forEach((p) => (p.style.display = 'none'));
     const ordTab = document.querySelector('.tab-btn[data-tab="orders"]');
     if (ordTab) ordTab.classList.add('active');
     const ordPanel = document.getElementById('tab-orders');
     if (ordPanel) ordPanel.style.display = 'block';
-    showToast('Order marked as seen — alarm stopped');
-  });
+    showToast('Order accepted — alarm stopped');
+  }
+
+  document.getElementById('ackOrderBtn').addEventListener('click', acknowledgeOrdersAndOpenTab);
+  document.getElementById('swiggyAcceptBtn').addEventListener('click', acknowledgeOrdersAndOpenTab);
 
   // Tabs
   document.querySelectorAll('.tab-btn').forEach((btn) => {

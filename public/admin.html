@@ -352,6 +352,30 @@
     </div>
   </div>
 
+  <!-- Swiggy/Zomato Style Full-Screen New Order Alert Modal -->
+  <div id="swiggyAlertOverlay" style="display:none;position:fixed;inset:0;z-index:999;background:rgba(15,23,42,0.88);backdrop-filter:blur(4px);align-items:center;justify-content:center;padding:16px;">
+    <div id="swiggyAlertCard" style="width:100%;max-width:440px;background:#fff;border-radius:22px;overflow:hidden;box-shadow:0 24px 60px rgba(0,0,0,0.5);border:3px solid #ef4444;">
+      <div id="swiggyAlertHeader" style="background:linear-gradient(135deg,#e23744,#fc8019);color:#fff;padding:20px;text-align:center;">
+        <div style="font-size:2.4rem;line-height:1;margin-bottom:6px;">🔔</div>
+        <div style="font-size:1.35rem;font-weight:900;letter-spacing:0.5px;">NEW ORDER RECEIVED!</div>
+        <div id="swiggyAlertTimer" style="display:inline-block;margin-top:8px;background:rgba(0,0,0,0.28);padding:4px 12px;border-radius:999px;font-size:0.85rem;font-weight:800;">
+          ⏱️ Ringing: 00:00
+        </div>
+      </div>
+      <div style="padding:18px 20px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+          <span id="swiggyOrderId" style="font-size:1.1rem;font-weight:900;color:var(--text);">ORD-1001</span>
+          <span id="swiggyOrderTotal" style="font-size:1.35rem;font-weight:900;color:#16a34a;">₹0</span>
+        </div>
+        <div id="swiggyCustomerInfo" style="background:#f8fafc;border:1px solid var(--border);border-radius:12px;padding:10px 12px;font-size:0.86rem;margin-bottom:12px;"></div>
+        <div id="swiggyItemsList" style="max-height:140px;overflow-y:auto;margin-bottom:16px;font-size:0.88rem;border-top:1px dashed var(--border);padding-top:8px;"></div>
+        <button id="swiggyAcceptBtn" type="button" style="width:100%;padding:15px 18px;border-radius:14px;background:linear-gradient(135deg,#16a34a,#15803d);color:#fff;font-size:1.08rem;font-weight:900;box-shadow:0 8px 22px rgba(22,163,74,0.45);letter-spacing:0.3px;">
+          ✅ ACCEPT ORDER &amp; STOP ALARM
+        </button>
+      </div>
+    </div>
+  </div>
+
   <div id="toast" class="toast"></div>
 
   <script src="/qr-lib.js"></script>
