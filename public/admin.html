@@ -36,15 +36,30 @@
           <h1 style="font-size:1.35rem;">🍽️ Owner Dashboard — <span id="dashRestName">Restaurant</span></h1>
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
             <span id="dbStatusBadge" class="status-pill" style="font-size:0.74rem;">DB: Checking...</span>
+            <button id="soundToggleBtn" class="admin-link" type="button" title="Toggle loud new-order alarm">🔊 Alarm: ON</button>
+            <button id="testAlarmBtn" class="admin-link" type="button" title="Test new-order alarm sound">🔔 Test Sound</button>
             <a href="/" target="_blank" class="admin-link">👁️ View Menu</a>
             <button id="logoutBtn" class="admin-link" type="button">Logout</button>
           </div>
         </div>
         <p style="font-size:0.84rem;color:rgba(255,255,255,0.8);">
-          Manage incoming WhatsApp orders, track daily sales, view customer directory &amp; print your table QR code.
+          Auto-checks for new orders every 5s with a loud continuous alarm until you mark them seen.
         </p>
       </div>
     </header>
+
+    <!-- Flashing Continuous New Order Alert Banner -->
+    <div id="newOrderBanner" style="display:none;background:#dc2626;color:#fff;padding:14px 16px;text-align:center;position:sticky;top:0;z-index:60;box-shadow:0 6px 20px rgba(220,38,38,0.45);">
+      <div style="max-width:980px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+        <div style="text-align:left;">
+          <div style="font-size:1.1rem;font-weight:900;">🚨 NEW ORDER RECEIVED!</div>
+          <div id="newOrderBannerText" style="font-size:0.9rem;opacity:0.95;"></div>
+        </div>
+        <button id="ackOrderBtn" type="button" style="background:#fff;color:#dc2626;font-weight:900;padding:10px 18px;border-radius:10px;font-size:0.95rem;box-shadow:0 2px 8px rgba(0,0,0,0.2);">
+          ✅ Mark Seen &amp; Stop Alarm
+        </button>
+      </div>
+    </div>
 
     <nav class="admin-nav">
       <div class="admin-nav-inner">

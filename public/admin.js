@@ -10,6 +10,157 @@
   let pendingQrDataUrl = null; // tracks uploaded Payment QR in settings
   let activePayQrDataUrl = ''; // tracks current order payment QR for download
 
+  // ===== CONTINUOUS LOUD ORDER ALARM ENGINE =====
+  let alarmEnabled = true;
+  let audioCtx = null;
+  let alarmInterval = null;
+  let titleFlashInterval = null;
+  let pollInterval = null;
+  let knownOrderIds = new Set();
+  let unseenOrders = [];
+  const baseTitle = document.title;
+
+  function ensureAudioCtx() {
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextClass) return null;
+    if (!audioCtx) audioCtx = new AudioContextClass();
+    if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+    return audioCtx;
+  }
+
+  // Unlock browser audio on first user interaction
+  ['click', 'touchstart', 'keydown'].forEach((evt) => {
+    window.addEventListener(evt, () => ensureAudioCtx(), { once: true, passive: true });
+  });
+
+  function playLoudOrderSiren() {
+    if (!alarmEnabled) return;
+    const ctx = ensureAudioCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+
+    // Distinct loud 4-beep kitchen bell / siren burst (impossible to miss)
+    const pattern = [
+      { f: 987.77, t: 0.0, d: 0.18 },   // B5
+      { f: 1318.51, t: 0.2, d: 0.18 },  // E6
+      { f: 1567.98, t: 0.4, d: 0.22 },  // G6
+      { f: 1318.51, t: 0.66, d: 0.18 }, // E6
+      { f: 1567.98, t: 0.88, d: 0.32 }  // G6 long
+    ];
+
+    pattern.forEach(({ f, t, d }) => {
+      const osc1 = ctx.createOscillator();
+      const osc2 = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc1.type = 'sawtooth';
+      osc2.type = 'square';
+      osc1.frequency.setValueAtTime(f, now + t);
+      osc2.frequency.setValueAtTime(f * 1.5, now + t);
+
+      gain.gain.setValueAtTime(0.001, now + t);
+      gain.gain.linearRampToValueAtTime(0.32, now + t + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + t + d);
+
+      osc1.connect(gain);
+      osc2.connect(gain);
+      gain.connect(ctx.destination);
+
+      osc1.start(now + t);
+      osc2.start(now + t);
+      osc1.stop(now + t + d + 0.02);
+      osc2.stop(now + t + d + 0.02);
+    });
+
+    if (navigator.vibrate) {
+      try {
+        navigator.vibrate([350, 150, 350, 150, 500]);
+      } catch (_) {}
+    }
+  }
+
+  function startContinuousAlarm(newOrdersList) {
+    unseenOrders = [...newOrdersList, ...unseenOrders.filter((u) => !newOrdersList.some((n) => n.id === u.id))];
+    const banner = document.getElementById('newOrderBanner');
+    const bannerText = document.getElementById('newOrderBannerText');
+    if (banner && bannerText) {
+      const latest = unseenOrders[0];
+      bannerText.textContent =
+        unseenOrders.length === 1
+          ? `${latest.id} — ${latest.customer.name} (${latest.customer.phone}) • ${formatMoney(latest.total)}`
+          : `${unseenOrders.length} Unseen Orders! Latest: ${latest.id} — ${latest.customer.name} • ${formatMoney(latest.total)}`;
+      banner.style.display = 'block';
+    }
+
+    playLoudOrderSiren();
+    if (!alarmInterval) {
+      alarmInterval = setInterval(() => {
+        playLoudOrderSiren();
+        if (banner) {
+          banner.style.background = banner.style.background === 'rgb(234, 88, 12)' ? '#dc2626' : '#ea580c';
+        }
+      }, 2200);
+    }
+
+    if (!titleFlashInterval) {
+      let toggle = false;
+      titleFlashInterval = setInterval(() => {
+        toggle = !toggle;
+        document.title = toggle ? `🚨 NEW ORDER (${unseenOrders.length})!` : baseTitle;
+      }, 900);
+    }
+
+    // Browser push notification if allowed
+    if ('Notification' in window && Notification.permission === 'granted' && newOrdersList[0]) {
+      const o = newOrdersList[0];
+      try {
+        new Notification(`🚨 New Order ${o.id} — ${currentSettings.restaurantName || 'Restaurant'}`, {
+          body: `${o.customer.name} (${o.customer.phone}) • ${formatMoney(o.total)}`
+        });
+      } catch (_) {}
+    }
+  }
+
+  function stopContinuousAlarm() {
+    unseenOrders = [];
+    if (alarmInterval) {
+      clearInterval(alarmInterval);
+      alarmInterval = null;
+    }
+    if (titleFlashInterval) {
+      clearInterval(titleFlashInterval);
+      titleFlashInterval = null;
+    }
+    document.title = baseTitle;
+    const banner = document.getElementById('newOrderBanner');
+    if (banner) banner.style.display = 'none';
+  }
+
+  function startOrderPolling() {
+    if (pollInterval) clearInterval(pollInterval);
+    if ('Notification' in window && Notification.permission === 'default') {
+      Notification.requestPermission().catch(() => {});
+    }
+    pollInterval = setInterval(async () => {
+      if (!adminPin) return;
+      try {
+        const res = await api('/api/orders');
+        const latestOrders = res.orders || [];
+        const newlyArrived = latestOrders.filter((o) => !knownOrderIds.has(o.id));
+        if (newlyArrived.length > 0) {
+          newlyArrived.forEach((o) => knownOrderIds.add(o.id));
+          currentOrders = latestOrders;
+          renderOrders();
+          startContinuousAlarm(newlyArrived);
+          // Also refresh sales & customers in background
+          Promise.all([
+            api('/api/sales').then((r) => { currentSales = r.sales; renderSales(); }),
+            api('/api/customers').then((r) => { currentCustomers = r.customers; renderCustomers(); })
+          ]).catch(() => {});
+        }
+      } catch (_) {}
+    }, 5000);
+  }
+
   const STATUS_LABELS = {
     pending_payment: '⏳ Pending Payment',
     payment_qr_sent: '📲 Payment QR Sent',
@@ -90,11 +241,51 @@
   });
 
   document.getElementById('logoutBtn').addEventListener('click', () => {
+    stopContinuousAlarm();
+    if (pollInterval) clearInterval(pollInterval);
     sessionStorage.removeItem('qr_menu_admin_pin');
     adminPin = '';
     dashboardApp.style.display = 'none';
     loginScreen.style.display = 'flex';
     pinInput.value = '';
+  });
+
+  document.getElementById('soundToggleBtn').addEventListener('click', (e) => {
+    alarmEnabled = !alarmEnabled;
+    e.target.textContent = alarmEnabled ? '🔊 Alarm: ON' : '🔇 Alarm: OFF';
+    if (alarmEnabled) {
+      ensureAudioCtx();
+      showToast('Loud new-order alarm enabled!');
+    } else {
+      stopContinuousAlarm();
+      showToast('Order alarm muted');
+    }
+  });
+
+  document.getElementById('testAlarmBtn').addEventListener('click', () => {
+    alarmEnabled = true;
+    document.getElementById('soundToggleBtn').textContent = '🔊 Alarm: ON';
+    ensureAudioCtx();
+    startContinuousAlarm([
+      {
+        id: 'TEST-ORDER',
+        total: 499,
+        customer: { name: 'Test Customer', phone: '+91 9876543210' }
+      }
+    ]);
+    showToast('Testing continuous alarm — click "Mark Seen & Stop Alarm" to silence');
+  });
+
+  document.getElementById('ackOrderBtn').addEventListener('click', () => {
+    stopContinuousAlarm();
+    // Switch to Orders tab automatically
+    document.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('active'));
+    document.querySelectorAll('.tab-panel').forEach((p) => (p.style.display = 'none'));
+    const ordTab = document.querySelector('.tab-btn[data-tab="orders"]');
+    if (ordTab) ordTab.classList.add('active');
+    const ordPanel = document.getElementById('tab-orders');
+    if (ordPanel) ordPanel.style.display = 'block';
+    showToast('Order marked as seen — alarm stopped');
   });
 
   // Tabs
@@ -160,6 +351,10 @@
     renderCustomers();
     renderAdminMenu();
     renderMenuQr();
+
+    // Seed known orders and start 5-second live polling for continuous alarm
+    knownOrderIds = new Set(currentOrders.map((o) => o.id));
+    startOrderPolling();
   }
 
   // ===== ORDERS =====
