@@ -156,7 +156,8 @@ const server = http.createServer(async (req, res) => {
         'openHours',
         'deliveryFee',
         'freeDeliveryAbove',
-        'publicMenuUrl'
+        'publicMenuUrl',
+        'isOnline'
       ];
       const patch = {};
       for (const key of allowed) {
@@ -216,6 +217,10 @@ const server = http.createServer(async (req, res) => {
 
     // Public: Place order (records order + customer in DB)
     if (pathname === '/api/orders' && method === 'POST') {
+      const currentSettings = await db.getSettings();
+      if (currentSettings.isOnline === false) {
+        return sendJson(res, 403, { error: `${currentSettings.restaurantName || 'Restaurant'} is currently OFFLINE and not accepting orders right now.` });
+      }
       const body = await parseBody(req);
       if (!Array.isArray(body.items) || body.items.length === 0) {
         return sendJson(res, 400, { error: 'Order must contain at least one item' });

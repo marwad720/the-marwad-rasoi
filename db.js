@@ -18,7 +18,8 @@ const DEFAULT_STORE = {
     adminPin: '1234',
     deliveryFee: 50,
     freeDeliveryAbove: 0,
-    publicMenuUrl: ''
+    publicMenuUrl: '',
+    isOnline: true
   },
   menu: [
       {
