@@ -158,6 +158,7 @@ const DEFAULT_STORE = {
   customers: [],
   riders: [],
   expenses: [],
+  tables: [],
   orderCounter: 1001
 };
 
@@ -210,6 +211,7 @@ function readLocalStore() {
     if (!Array.isArray(data.orders)) data.orders = [];
     if (!Array.isArray(data.riders)) data.riders = [];
     if (!Array.isArray(data.expenses)) data.expenses = [];
+    if (!Array.isArray(data.tables)) data.tables = [];
     return data;
   } catch (_) {
     fs.writeFileSync(STORE_FILE, JSON.stringify(DEFAULT_STORE, null, 2), 'utf8');
@@ -941,6 +943,233 @@ async function deleteExpense(expenseId) {
   return true;
 }
 
+// ===== SYNCED DINE-IN TABLES (CUSTOMER QR + WAITER MANUAL ORDERS) =====
+const DEFAULT_TABLE_NOS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10'];
+
+function calcTableSubtotal(items) {
+  return (items || []).reduce((sum, i) => sum + Number(i.price || 0) * Number(i.qty || 0), 0);
+}
+
+function makeEmptyTable(tableNo) {
+  return {
+    tableNo: String(tableNo).trim(),
+    status: 'available',
+    customerName: '',
+    customerPhone: '',
+    items: [],
+    subtotal: 0,
+    openedAt: null,
+    updatedAt: new Date().toISOString()
+  };
+}
+
+async function getTable(tableNo) {
+  const key = String(tableNo).trim();
+  if (dbMode === 'mongodb') {
+    const doc = await mongoDb.collection('tables').findOne({ tableNo: key });
+    if (!doc) return makeEmptyTable(key);
+    const { _id, ...rest } = doc;
+    return rest;
+  }
+  const store = readLocalStore();
+  const found = store.tables.find((t) => String(t.tableNo) === key);
+  return found ? { ...found } : makeEmptyTable(key);
+}
+
+async function saveTableDoc(tableObj) {
+  tableObj.subtotal = calcTableSubtotal(tableObj.items);
+  tableObj.status = tableObj.items.length > 0 ? 'occupied' : 'available';
+  if (tableObj.status === 'occupied' && !tableObj.openedAt) {
+    tableObj.openedAt = new Date().toISOString();
+  }
+  if (tableObj.status === 'available') {
+    tableObj.openedAt = null;
+    tableObj.customerName = '';
+    tableObj.customerPhone = '';
+  }
+  tableObj.updatedAt = new Date().toISOString();
+
+  if (dbMode === 'mongodb') {
+    await mongoDb.collection('tables').updateOne(
+      { tableNo: tableObj.tableNo },
+      { $set: tableObj },
+      { upsert: true }
+    );
+    return tableObj;
+  }
+  const store = readLocalStore();
+  const idx = store.tables.findIndex((t) => String(t.tableNo) === String(tableObj.tableNo));
+  if (idx >= 0) store.tables[idx] = tableObj;
+  else store.tables.push(tableObj);
+  writeLocalStore(store);
+  return tableObj;
+}
+
+async function getTables() {
+  let existing = [];
+  if (dbMode === 'mongodb') {
+    existing = (await mongoDb.collection('tables').find({}).toArray()).map(({ _id, ...rest }) => rest);
+  } else {
+    existing = readLocalStore().tables || [];
+  }
+  const map = new Map();
+  for (const no of DEFAULT_TABLE_NOS) map.set(no, makeEmptyTable(no));
+  for (const t of existing) map.set(String(t.tableNo), t);
+  return Array.from(map.values()).sort((a, b) => {
+    const na = Number(a.tableNo), nb = Number(b.tableNo);
+    if (!Number.isNaN(na) && !Number.isNaN(nb)) return na - nb;
+    return String(a.tableNo).localeCompare(String(b.tableNo));
+  });
+}
+
+// Merge customer QR order items into table + log kitchen order alert
+async function addCustomerOrderToTable(tableNo, { items, customer }) {
+  const table = await getTable(tableNo);
+  if (customer && customer.name) table.customerName = String(customer.name).trim();
+  if (customer && customer.phone) table.customerPhone = String(customer.phone).trim();
+
+  for (const incoming of items) {
+    const existing = table.items.find((i) => i.id === incoming.id);
+    if (existing) {
+      existing.qty = Number(existing.qty || 0) + Number(incoming.qty || 1);
+      existing.lastAddedBy = 'customer';
+    } else {
+      table.items.push({
+        id: incoming.id,
+        name: String(incoming.name),
+        price: Number(incoming.price),
+        qty: Number(incoming.qty || 1),
+        addedBy: 'customer'
+      });
+    }
+  }
+  const savedTable = await saveTableDoc(table);
+
+  // Also log an order notification so kitchen alarm rings immediately
+  const order = await createOrder({
+    items,
+    customer: {
+      name: (customer && customer.name) || `Table ${table.tableNo} Guest`,
+      phone: (customer && customer.phone) || 'Dine-In',
+      address: `🪑 DINE-IN — Table ${table.tableNo}`,
+      locationUrl: '',
+      notes: (customer && customer.notes) ? `[Table ${table.tableNo}] ${customer.notes}` : `Table ${table.tableNo} QR Order`
+    }
+  });
+
+  return { table: savedTable, order };
+}
+
+// Waiter manually adds, increments, decrements, or removes an item on a table (instantly synced)
+async function waiterUpdateTable(tableNo, { action, item, itemId, delta, customerName, customerPhone }) {
+  const table = await getTable(tableNo);
+  if (customerName !== undefined) table.customerName = String(customerName).trim();
+  if (customerPhone !== undefined) table.customerPhone = String(customerPhone).trim();
+
+  if (action === 'clear') {
+    table.items = [];
+    return saveTableDoc(table);
+  }
+
+  if (action === 'add' && item) {
+    const existing = table.items.find((i) => i.id === item.id);
+    if (existing) {
+      existing.qty = Number(existing.qty || 0) + Number(item.qty || 1);
+      existing.lastAddedBy = 'waiter';
+    } else {
+      table.items.push({
+        id: item.id,
+        name: String(item.name),
+        price: Number(item.price),
+        qty: Number(item.qty || 1),
+        addedBy: 'waiter'
+      });
+    }
+    return saveTableDoc(table);
+  }
+
+  if (action === 'delta' && itemId) {
+    const idx = table.items.findIndex((i) => i.id === itemId);
+    if (idx >= 0) {
+      const nextQty = Number(table.items[idx].qty || 0) + Number(delta || 0);
+      if (nextQty <= 0) table.items.splice(idx, 1);
+      else table.items[idx].qty = nextQty;
+    }
+    return saveTableDoc(table);
+  }
+
+  if (action === 'remove' && itemId) {
+    table.items = table.items.filter((i) => i.id !== itemId);
+    return saveTableDoc(table);
+  }
+
+  return saveTableDoc(table);
+}
+
+// Settle table bill: record final synced bill as Paid Dine-In order (for Daily Sales) & free table
+async function checkoutTable(tableNo, { paymentMode, customerName, customerPhone }) {
+  const table = await getTable(tableNo);
+  if (!table.items || table.items.length === 0) {
+    throw new Error('Table has no items to bill');
+  }
+
+  const finalName = String(customerName || table.customerName || `Table ${table.tableNo} Guest`).trim();
+  const finalPhone = String(customerPhone || table.customerPhone || 'Dine-In').trim();
+  const nowIso = new Date().toISOString();
+  const dateKey = getISTDateKey(nowIso);
+  const subtotal = calcTableSubtotal(table.items);
+
+  let orderNum;
+  if (dbMode === 'mongodb') {
+    const counterRes = await mongoDb.collection('counters').findOneAndUpdate(
+      { _id: 'order_counter' },
+      { $inc: { seq: 1 } },
+      { upsert: true, returnDocument: 'after' }
+    );
+    orderNum = (counterRes && counterRes.seq) || Math.floor(1000 + Math.random() * 9000);
+  } else {
+    const store = readLocalStore();
+    orderNum = store.orderCounter || 1001;
+    store.orderCounter = orderNum + 1;
+    writeLocalStore(store);
+  }
+
+  const billOrder = {
+    id: `TBL-${orderNum}`,
+    orderType: 'dine_in',
+    tableNo: table.tableNo,
+    paymentMode: String(paymentMode || 'Cash'),
+    createdAt: nowIso,
+    dateKey,
+    status: 'paid',
+    items: table.items.map((i) => ({ id: i.id, name: i.name, price: Number(i.price), qty: Number(i.qty) })),
+    subtotal,
+    deliveryFee: 0,
+    total: subtotal,
+    customer: {
+      name: finalName,
+      phone: finalPhone,
+      phoneNormalized: normalizePhone(finalPhone),
+      address: `🪑 DINE-IN — Table ${table.tableNo} (${paymentMode || 'Cash'})`,
+      locationUrl: '',
+      notes: 'Final Settled Table Bill'
+    }
+  };
+
+  if (dbMode === 'mongodb') {
+    await mongoDb.collection('orders').insertOne({ ...billOrder });
+  } else {
+    const store = readLocalStore();
+    store.orders.unshift(billOrder);
+    writeLocalStore(store);
+  }
+
+  // Clear table back to available
+  table.items = [];
+  const clearedTable = await saveTableDoc(table);
+  return { billOrder, table: clearedTable };
+}
+
 module.exports = {
   initDb,
   getDbStatus,
@@ -967,5 +1196,10 @@ module.exports = {
   verifyDropOtp,
   getExpenses,
   addExpense,
-  deleteExpense
+  deleteExpense,
+  getTables,
+  getTable,
+  addCustomerOrderToTable,
+  waiterUpdateTable,
+  checkoutTable
 };

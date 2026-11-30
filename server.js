@@ -278,6 +278,52 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, { deleted: true });
     }
 
+    // ===== SYNCED DINE-IN TABLES (CUSTOMER QR + WAITER MANUAL ORDERS) =====
+    if (pathname === '/api/tables' && method === 'GET') {
+      if (!(await verifyAdmin(req))) return sendJson(res, 401, { error: 'Unauthorized' });
+      const tables = await db.getTables();
+      return sendJson(res, 200, { tables });
+    }
+
+    const tableCustOrderMatch = pathname.match(/^\/api\/tables\/([^/]+)\/customer-order$/);
+    if (tableCustOrderMatch && method === 'POST') {
+      const tableNo = decodeURIComponent(tableCustOrderMatch[1]);
+      const body = await parseBody(req);
+      if (!Array.isArray(body.items) || body.items.length === 0) {
+        return sendJson(res, 400, { error: 'Order must contain at least one item' });
+      }
+      const result = await db.addCustomerOrderToTable(tableNo, {
+        items: body.items,
+        customer: body.customer || {}
+      });
+      return sendJson(res, 201, result);
+    }
+
+    const tableWaiterMatch = pathname.match(/^\/api\/tables\/([^/]+)\/waiter-update$/);
+    if (tableWaiterMatch && method === 'POST') {
+      if (!(await verifyAdmin(req))) return sendJson(res, 401, { error: 'Unauthorized' });
+      const tableNo = decodeURIComponent(tableWaiterMatch[1]);
+      const body = await parseBody(req);
+      const table = await db.waiterUpdateTable(tableNo, body);
+      return sendJson(res, 200, { table });
+    }
+
+    const tableCheckoutMatch = pathname.match(/^\/api\/tables\/([^/]+)\/checkout$/);
+    if (tableCheckoutMatch && method === 'POST') {
+      if (!(await verifyAdmin(req))) return sendJson(res, 401, { error: 'Unauthorized' });
+      const tableNo = decodeURIComponent(tableCheckoutMatch[1]);
+      const body = await parseBody(req);
+      const result = await db.checkoutTable(tableNo, body);
+      return sendJson(res, 200, result);
+    }
+
+    const tableGetMatch = pathname.match(/^\/api\/tables\/([^/]+)$/);
+    if (tableGetMatch && method === 'GET') {
+      const tableNo = decodeURIComponent(tableGetMatch[1]);
+      const table = await db.getTable(tableNo);
+      return sendJson(res, 200, { table });
+    }
+
     // Admin: Customers Directory (name, mobile no, address, location, orders, total spent)
     if (pathname === '/api/customers' && method === 'GET') {
       if (!(await verifyAdmin(req))) return sendJson(res, 401, { error: 'Unauthorized' });
