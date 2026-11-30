@@ -302,6 +302,11 @@ const server = http.createServer(async (req, res) => {
   const method = req.method.toUpperCase();
 
   try {
+    // Health check endpoint for uptime monitors / Render
+    if (pathname === '/health' && method === 'GET') {
+      return sendJson(res, 200, { status: 'ok', uptime: Math.floor(process.uptime()) });
+    }
+
     // Public API: get menu & public restaurant settings
     if (pathname === '/api/config' && method === 'GET') {
       const store = readStore();
@@ -513,4 +518,17 @@ server.listen(PORT, '0.0.0.0', () => {
     console.log(`   Phone/Wi-Fi   : http://${ips[0]}:${PORT}`);
   }
   console.log('');
+
+  // Keep-alive health ping on Render (uses Render's built-in RENDER_EXTERNAL_URL)
+  const keepAliveUrl = process.env.KEEP_ALIVE_URL || process.env.RENDER_EXTERNAL_URL;
+  if (keepAliveUrl) {
+    const healthEndpoint = keepAliveUrl.replace(/\/+$/, '') + '/health';
+    const intervalMs = 10 * 60 * 1000; // every 10 minutes
+    console.log(`   Keep-Alive    : Pinging ${healthEndpoint} every 10 minutes`);
+    setInterval(() => {
+      fetch(healthEndpoint)
+        .then((r) => console.log(`[keep-alive] ${new Date().toISOString()} -> HTTP ${r.status}`))
+        .catch((err) => console.warn(`[keep-alive] ping failed: ${err.message}`));
+    }, intervalMs);
+  }
 });
