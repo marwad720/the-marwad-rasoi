@@ -391,6 +391,15 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, { order });
     }
 
+    // Admin: Broadcast confirmed order to ALL active riders (first to accept gets the ride)
+    const broadcastMatch = pathname.match(/^\/api\/orders\/([^/]+)\/broadcast-riders$/);
+    if (broadcastMatch && method === 'POST') {
+      if (!(await verifyAdmin(req))) return sendJson(res, 401, { error: 'Unauthorized' });
+      const orderId = decodeURIComponent(broadcastMatch[1]);
+      const order = await db.broadcastOrderToRiders(orderId);
+      return sendJson(res, 200, { order });
+    }
+
     // ===== RIDER DELIVERY & LIVE TRACKING PORTAL APIs =====
     if (pathname === '/api/rider-orders' && method === 'GET') {
       const rawPhone = urlObj.searchParams.get('phone') || '';
@@ -426,6 +435,32 @@ const server = http.createServer(async (req, res) => {
           };
         });
 
+      // Open rides broadcasted to all active riders (first to accept gets it!)
+      const availableOrders = rider.active === false
+        ? []
+        : orders
+            .filter(
+              (o) =>
+                !o.delivery &&
+                o.orderType !== 'dine_in' &&
+                (o.riderBroadcast || o.status === 'paid' || o.status === 'preparing') &&
+                o.status !== 'delivered' &&
+                o.status !== 'cancelled'
+            )
+            .map((o) => ({
+              id: o.id,
+              createdAt: o.createdAt,
+              status: o.status,
+              items: o.items,
+              total: o.total,
+              riderFee: Number(rider.feePerDelivery || 30),
+              customer: {
+                name: o.customer.name,
+                address: o.customer.address,
+                locationUrl: o.customer.locationUrl || ''
+              }
+            }));
+
       return sendJson(res, 200, {
         rider,
         restaurant: {
@@ -434,8 +469,20 @@ const server = http.createServer(async (req, res) => {
           whatsappNumber: settings.whatsappNumber,
           currency: settings.currency
         },
+        availableOrders,
         orders: assigned
       });
+    }
+
+    // Rider: First-come-first-served accept ride
+    const delivAcceptMatch = pathname.match(/^\/api\/delivery\/([^/]+)\/accept$/);
+    if (delivAcceptMatch && method === 'POST') {
+      const orderId = decodeURIComponent(delivAcceptMatch[1]);
+      const body = await parseBody(req);
+      if (!body.riderId) return sendJson(res, 400, { error: 'riderId is required' });
+      const order = await db.claimOrderByRider(orderId, body.riderId);
+      const { pickupOtp, dropOtp, ...safeDelivery } = order.delivery;
+      return sendJson(res, 200, { ok: true, order: { ...order, delivery: safeDelivery } });
     }
 
     const delivGetMatch = pathname.match(/^\/api\/delivery\/([^/]+)$/);

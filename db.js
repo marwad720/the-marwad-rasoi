@@ -1676,10 +1676,20 @@ async function getOrders(limit = 200) {
 }
 
 async function updateOrderStatus(orderId, status) {
+  const nextStatus = String(status);
+  const shouldBroadcast = nextStatus === 'paid' || nextStatus === 'preparing';
+
   if (dbMode === 'mongodb') {
+    const existing = await mongoDb.collection('orders').findOne({ id: orderId });
+    if (!existing) return null;
+    const setFields = { status: nextStatus };
+    if (shouldBroadcast && !existing.delivery && existing.orderType !== 'dine_in') {
+      setFields.riderBroadcast = true;
+      setFields.broadcastAt = existing.broadcastAt || new Date().toISOString();
+    }
     const res = await mongoDb.collection('orders').findOneAndUpdate(
       { id: orderId },
-      { $set: { status: String(status) } },
+      { $set: setFields },
       { returnDocument: 'after' }
     );
     if (!res) return null;
@@ -1689,7 +1699,11 @@ async function updateOrderStatus(orderId, status) {
   const store = readLocalStore();
   const order = store.orders.find((o) => o.id === orderId);
   if (!order) return null;
-  order.status = String(status);
+  order.status = nextStatus;
+  if (shouldBroadcast && !order.delivery && order.orderType !== 'dine_in') {
+    order.riderBroadcast = true;
+    order.broadcastAt = order.broadcastAt || new Date().toISOString();
+  }
   writeLocalStore(store);
   return order;
 }
@@ -1914,6 +1928,83 @@ async function assignRiderToOrder(orderId, riderId) {
   const ord = store.orders.find((o) => o.id === orderId);
   if (!ord) throw new Error('Order not found');
   ord.delivery = delivery;
+  ord.riderBroadcast = false;
+  writeLocalStore(store);
+  return ord;
+}
+
+async function broadcastOrderToRiders(orderId) {
+  const nowIso = new Date().toISOString();
+  if (dbMode === 'mongodb') {
+    const res = await mongoDb.collection('orders').findOneAndUpdate(
+      { id: orderId },
+      { $set: { riderBroadcast: true, broadcastAt: nowIso } },
+      { returnDocument: 'after' }
+    );
+    if (!res) throw new Error('Order not found');
+    const { _id, ...rest } = res;
+    return rest;
+  }
+  const store = readLocalStore();
+  const ord = store.orders.find((o) => o.id === orderId);
+  if (!ord) throw new Error('Order not found');
+  ord.riderBroadcast = true;
+  ord.broadcastAt = nowIso;
+  writeLocalStore(store);
+  return ord;
+}
+
+// Atomic first-come-first-served claim by a rider
+async function claimOrderByRider(orderId, riderId) {
+  const riders = await getRiders();
+  const rider = riders.find((r) => r.id === riderId && r.active !== false);
+  if (!rider) throw new Error('Active rider not found');
+
+  const nowIso = new Date().toISOString();
+  const delivery = {
+    riderId: rider.id,
+    riderName: rider.name,
+    riderPhone: rider.phone,
+    riderFee: Number(rider.feePerDelivery || 30),
+    pickupOtp: generateOtp4(),
+    dropOtp: generateOtp4(),
+    assignedAt: nowIso,
+    acceptedViaBroadcast: true,
+    pickedUpAt: null,
+    deliveredAt: null,
+    trackingActive: true,
+    riderLocation: rider.lastLocation || null
+  };
+
+  if (dbMode === 'mongodb') {
+    // Atomic check: only succeed if delivery is not already assigned
+    const res = await mongoDb.collection('orders').findOneAndUpdate(
+      {
+        id: orderId,
+        $or: [{ delivery: { $exists: false } }, { delivery: null }],
+        status: { $nin: ['delivered', 'cancelled'] }
+      },
+      { $set: { delivery, riderBroadcast: false } },
+      { returnDocument: 'after' }
+    );
+    if (!res) {
+      throw new Error('Sorry! This ride was already accepted by another rider.');
+    }
+    const { _id, ...rest } = res;
+    return rest;
+  }
+
+  const store = readLocalStore();
+  const ord = store.orders.find((o) => o.id === orderId);
+  if (!ord) throw new Error('Order not found');
+  if (ord.delivery) {
+    throw new Error(`Sorry! This ride was already accepted by ${ord.delivery.riderName}.`);
+  }
+  if (ord.status === 'delivered' || ord.status === 'cancelled') {
+    throw new Error('This order is no longer available.');
+  }
+  ord.delivery = delivery;
+  ord.riderBroadcast = false;
   writeLocalStore(store);
   return ord;
 }
@@ -2355,6 +2446,8 @@ module.exports = {
   deleteRider,
   settleRiderPayout,
   assignRiderToOrder,
+  broadcastOrderToRiders,
+  claimOrderByRider,
   updateRiderLiveLocation,
   verifyPickupOtp,
   verifyDropOtp,
