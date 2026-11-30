@@ -853,24 +853,58 @@ input:focus, textarea:focus, select:focus {
   margin-bottom: 14px;
 }
 
-/* Executive Owner Dashboard Navigation */
+/* Executive Owner Dashboard Navigation Slider */
 .admin-nav {
   background: var(--surface);
   border-bottom: 1px solid var(--border);
-  padding: 8px 16px;
+  padding: 8px 12px;
   position: sticky;
   top: 0;
   z-index: 20;
   box-shadow: var(--shadow-xs);
 }
 
-.admin-nav-inner {
-  max-width: 1040px;
+.admin-nav-slider {
+  max-width: 1080px;
   margin: 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.slider-arrow {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--gold-soft);
+  border: 1.5px solid var(--gold);
+  color: #1c1612;
+  font-size: 1.35rem;
+  font-weight: 800;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: var(--shadow-xs);
+}
+
+.slider-arrow:hover {
+  background: #1c1612;
+  color: var(--gold-light);
+}
+
+.admin-nav-inner {
+  flex: 1;
+  min-width: 0;
   display: flex;
   gap: 8px;
   overflow-x: auto;
+  scroll-behavior: smooth;
+  scroll-snap-type: x proximity;
+  -webkit-overflow-scrolling: touch;
   scrollbar-width: none;
+  padding: 2px 4px;
 }
 
 .admin-nav-inner::-webkit-scrollbar {
@@ -878,14 +912,16 @@ input:focus, textarea:focus, select:focus {
 }
 
 .tab-btn {
-  padding: 9px 14px;
+  scroll-snap-align: center;
+  padding: 9px 15px;
   border-radius: 11px;
   font-weight: 700;
   font-size: 0.85rem;
   color: var(--text-muted);
-  background: transparent;
+  background: var(--surface-muted);
   border: 1.5px solid transparent;
   white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .tab-btn:hover {

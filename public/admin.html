@@ -68,16 +68,20 @@
     </div>
 
     <nav class="admin-nav">
-      <div class="admin-nav-inner">
-        <button class="tab-btn active" data-tab="orders">📦 Live Orders (<span id="orderCountBadge">0</span>)</button>
-        <button class="tab-btn" data-tab="tables">🪑 Tables (<span id="occupiedTablesBadge">0</span>)</button>
-        <button class="tab-btn" data-tab="riders">🛵 Riders (<span id="riderCountBadge">0</span>)</button>
-        <button class="tab-btn" data-tab="sales">📊 Daily Sales</button>
-        <button class="tab-btn" data-tab="expenses">💸 Expenses</button>
-        <button class="tab-btn" data-tab="customers">👥 Customers (<span id="customerCountBadge">0</span>)</button>
-        <button class="tab-btn" data-tab="qr">📱 Menu QR Code</button>
-        <button class="tab-btn" data-tab="menu">🍔 Menu Manager</button>
-        <button class="tab-btn" data-tab="settings">⚙️ Settings &amp; Payment QR</button>
+      <div class="admin-nav-slider">
+        <button id="tabSlideLeft" class="slider-arrow" type="button" aria-label="Scroll tabs left">‹</button>
+        <div id="adminNavTrack" class="admin-nav-inner">
+          <button class="tab-btn active" data-tab="orders">📦 Live Orders (<span id="orderCountBadge">0</span>)</button>
+          <button class="tab-btn" data-tab="tables">🪑 Tables (<span id="occupiedTablesBadge">0</span>)</button>
+          <button class="tab-btn" data-tab="riders">🛵 Riders (<span id="riderCountBadge">0</span>)</button>
+          <button class="tab-btn" data-tab="sales">📊 Daily Sales</button>
+          <button class="tab-btn" data-tab="expenses">💸 Expenses</button>
+          <button class="tab-btn" data-tab="customers">👥 Customers (<span id="customerCountBadge">0</span>)</button>
+          <button class="tab-btn" data-tab="qr">📱 Menu QR Code</button>
+          <button class="tab-btn" data-tab="menu">🍔 Menu Manager</button>
+          <button class="tab-btn" data-tab="settings">⚙️ Settings &amp; Payment QR</button>
+        </div>
+        <button id="tabSlideRight" class="slider-arrow" type="button" aria-label="Scroll tabs right">›</button>
       </div>
     </nav>
 

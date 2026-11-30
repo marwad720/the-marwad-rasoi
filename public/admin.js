@@ -434,12 +434,29 @@
   document.getElementById('ackOrderBtn').addEventListener('click', acknowledgeOrdersAndOpenTab);
   document.getElementById('swiggyAcceptBtn').addEventListener('click', acknowledgeOrdersAndOpenTab);
 
-  // Tabs
+  // Tabs Slider
+  const navTrack = document.getElementById('adminNavTrack');
+  document.getElementById('tabSlideLeft')?.addEventListener('click', () => {
+    if (navTrack) navTrack.scrollBy({ left: -240, behavior: 'smooth' });
+  });
+  document.getElementById('tabSlideRight')?.addEventListener('click', () => {
+    if (navTrack) navTrack.scrollBy({ left: 240, behavior: 'smooth' });
+  });
+  if (navTrack) {
+    navTrack.addEventListener('wheel', (e) => {
+      if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+        e.preventDefault();
+        navTrack.scrollBy({ left: e.deltaY, behavior: 'smooth' });
+      }
+    }, { passive: false });
+  }
+
   document.querySelectorAll('.tab-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
       document.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('active'));
       document.querySelectorAll('.tab-panel').forEach((p) => (p.style.display = 'none'));
       btn.classList.add('active');
+      btn.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
       document.getElementById(`tab-${btn.dataset.tab}`).style.display = 'block';
       if (btn.dataset.tab === 'qr') renderMenuQr();
     });
