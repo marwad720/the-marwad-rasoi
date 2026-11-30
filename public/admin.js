@@ -490,15 +490,6 @@
       eDateInput.value = (currentExpenseSummary && currentExpenseSummary.todayKey) || new Date().toISOString().slice(0, 10);
     }
 
-    const dbBadge = document.getElementById('dbStatusBadge');
-    if (dbBadge && cfg.dbStatus) {
-      if (cfg.dbStatus.mode === 'mongodb') {
-        dbBadge.innerHTML = `<span class="status-dot" style="background:#4ade80;"></span> MongoDB Atlas (${escapeHtml(cfg.dbStatus.dbName)})`;
-      } else {
-        dbBadge.innerHTML = `<span class="status-dot" style="background:#facc15;"></span> Local Storage (Add MONGODB_URI for Atlas)`;
-      }
-    }
-
     document.getElementById('dashRestName').textContent = currentSettings.restaurantName || 'Restaurant';
     document.getElementById('standeeRestName').textContent = currentSettings.restaurantName || 'Restaurant';
     document.getElementById('standeeTagline').textContent = currentSettings.tagline || 'Scan for Digital Menu & WhatsApp Order';
