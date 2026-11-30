@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Owner Dashboard • WhatsApp QR Menu</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <!-- Login Screen -->
+  <div id="loginScreen" style="min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px;">
+    <div class="card" style="max-width:380px;width:100%;text-align:center;">
+      <div style="font-size:2.4rem;margin-bottom:8px;">🔐</div>
+      <h1 style="font-size:1.4rem;margin-bottom:4px;">Restaurant Owner Panel</h1>
+      <p style="color:var(--text-muted);font-size:0.88rem;margin-bottom:18px;">
+        Enter your Admin PIN to manage orders, menu &amp; QR codes. (Default: <strong>1234</strong>)
+      </p>
+      <form id="loginForm">
+        <div class="form-group">
+          <input type="password" id="pinInput" placeholder="Enter Admin PIN" required style="text-align:center;font-size:1.1rem;letter-spacing:4px;" />
+        </div>
+        <button type="submit" class="btn-primary" style="width:100%;">Unlock Dashboard</button>
+        <p id="loginError" style="color:var(--nonveg);font-size:0.85rem;margin-top:10px;"></p>
+      </form>
+      <div style="margin-top:16px;">
+        <a href="/" style="font-size:0.88rem;font-weight:600;">← Back to Customer Digital Menu</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main Dashboard -->
+  <div id="dashboardApp" style="display:none;">
+    <header class="hero" style="padding:16px;">
+      <div class="hero-inner" style="max-width:980px;">
+        <div class="hero-top" style="margin-bottom:4px;">
+          <h1 style="font-size:1.35rem;">🍽️ Owner Dashboard — <span id="dashRestName">Restaurant</span></h1>
+          <div style="display:flex;gap:8px;">
+            <a href="/" target="_blank" class="admin-link">👁️ View Menu</a>
+            <button id="logoutBtn" class="admin-link" type="button">Logout</button>
+          </div>
+        </div>
+        <p style="font-size:0.84rem;color:rgba(255,255,255,0.8);">
+          Manage incoming WhatsApp orders, send Payment QR confirmations, edit menu &amp; print your table QR code.
+        </p>
+      </div>
+    </header>
+
+    <nav class="admin-nav">
+      <div class="admin-nav-inner">
+        <button class="tab-btn active" data-tab="orders">📦 Live Orders (<span id="orderCountBadge">0</span>)</button>
+        <button class="tab-btn" data-tab="qr">📱 Menu QR Code</button>
+        <button class="tab-btn" data-tab="menu">🍔 Menu Manager</button>
+        <button class="tab-btn" data-tab="settings">⚙️ Restaurant &amp; Payment QR</button>
+      </div>
+    </nav>
+
+    <main class="admin-container">
+      <!-- TAB 1: ORDERS -->
+      <section id="tab-orders" class="tab-panel">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;flex-wrap:wrap;gap:10px;">
+          <h2 style="font-size:1.15rem;">Incoming Orders</h2>
+          <button id="refreshOrdersBtn" class="btn-secondary" type="button">🔄 Refresh Orders</button>
+        </div>
+        <div id="ordersList"></div>
+      </section>
+
+      <!-- TAB 2: MENU QR CODE -->
+      <section id="tab-qr" class="tab-panel" style="display:none;">
+        <div class="card">
+          <h2 style="font-size:1.15rem;margin-bottom:6px;">Customer Digital Menu QR Code</h2>
+          <p style="font-size:0.88rem;color:var(--text-muted);margin-bottom:14px;">
+            Customers scan this QR code with their phone camera to open your digital menu and place orders on WhatsApp.
+          </p>
+
+          <div class="form-group">
+            <label for="qrUrlInput">Public Menu URL encoded in QR Code</label>
+            <div style="display:flex;gap:8px;">
+              <input type="url" id="qrUrlInput" placeholder="https://your-restaurant.netlify.app" />
+              <button type="button" id="regenerateQrBtn" class="btn-primary" style="white-space:nowrap;">Save &amp; Update QR</button>
+            </div>
+            <div id="qrAccessAlert" style="margin-top:10px;"></div>
+            <small id="lanHint" style="display:block;margin-top:6px;color:var(--text-muted);font-size:0.8rem;"></small>
+          </div>
+
+          <div id="printableStandee" class="qr-standee">
+            <div style="font-size:0.78rem;font-weight:800;letter-spacing:1.5px;text-transform:uppercase;color:var(--primary);margin-bottom:4px;">
+              SCAN TO ORDER ON WHATSAPP
+            </div>
+            <h2 id="standeeRestName">Restaurant Name</h2>
+            <p id="standeeTagline">Scan with Phone Camera for Digital Menu</p>
+            <canvas id="menuQrCanvas"></canvas>
+            <div style="font-size:0.82rem;font-weight:700;color:var(--text);margin-top:6px;">
+              1. Scan QR &nbsp;•&nbsp; 2. Pick Dishes &nbsp;•&nbsp; 3. Order on WhatsApp
+            </div>
+            <div id="standeeUrlText" style="font-size:0.72rem;color:var(--text-muted);margin-top:6px;word-break:break-all;"></div>
+          </div>
+
+          <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:16px;">
+            <button type="button" id="downloadMenuQrBtn" class="btn-primary">⬇️ Download QR PNG</button>
+            <button type="button" id="printStandeeBtn" class="btn-secondary">🖨️ Print Table Standee</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: MENU MANAGER -->
+      <section id="tab-menu" class="tab-panel" style="display:none;">
+        <div class="card">
+          <h2 style="font-size:1.1rem;margin-bottom:12px;">➕ Add New Dish</h2>
+          <form id="addMenuForm">
+            <div class="grid-2">
+              <div class="form-group">
+                <label>Dish Name *</label>
+                <input type="text" id="mName" required placeholder="e.g. Paneer Butter Masala" />
+              </div>
+              <div class="form-group">
+                <label>Category *</label>
+                <input type="text" id="mCategory" required placeholder="e.g. Starters, Main Course, Drinks" value="Main Course" />
+              </div>
+              <div class="form-group">
+                <label>Price *</label>
+                <input type="number" id="mPrice" required min="0" step="1" placeholder="250" />
+              </div>
+              <div class="form-group">
+                <label>Food Type</label>
+                <select id="mVeg">
+                  <option value="true">🟢 Vegetarian</option>
+                  <option value="false">🔴 Non-Vegetarian</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label>Emoji Icon</label>
+                <input type="text" id="mEmoji" value="🍛" maxlength="4" />
+              </div>
+              <div class="form-group">
+                <label>Image URL (optional)</label>
+                <input type="url" id="mImageUrl" placeholder="https://..." />
+              </div>
+            </div>
+            <div class="form-group">
+              <label>Short Description</label>
+              <input type="text" id="mDesc" placeholder="Rich tomato gravy with soft cottage cheese..." />
+            </div>
+            <button type="submit" class="btn-primary">Add Dish to Menu</button>
+          </form>
+        </div>
+
+        <div class="card">
+          <h2 style="font-size:1.1rem;margin-bottom:12px;">Current Menu Items</h2>
+          <div id="adminMenuList"></div>
+        </div>
+      </section>
+
+      <!-- TAB 4: SETTINGS -->
+      <section id="tab-settings" class="tab-panel" style="display:none;">
+        <div class="card">
+          <h2 style="font-size:1.15rem;margin-bottom:14px;">Restaurant &amp; Payment QR Settings</h2>
+          <form id="settingsForm">
+            <div class="grid-2">
+              <div class="form-group">
+                <label>Restaurant Name *</label>
+                <input type="text" id="sName" required />
+              </div>
+              <div class="form-group">
+                <label>Restaurant WhatsApp Number (with country code, no +) *</label>
+                <input type="text" id="sWhatsapp" required placeholder="e.g. 919876543210" />
+              </div>
+              <div class="form-group">
+                <label>Tagline</label>
+                <input type="text" id="sTagline" />
+              </div>
+              <div class="form-group">
+                <label>Open Hours</label>
+                <input type="text" id="sHours" placeholder="11:00 AM – 11:00 PM" />
+              </div>
+              <div class="form-group">
+                <label>Restaurant Address</label>
+                <input type="text" id="sAddress" />
+              </div>
+              <div class="form-group">
+                <label>Currency Symbol</label>
+                <input type="text" id="sCurrency" value="₹" maxlength="4" />
+              </div>
+              <div class="form-group">
+                <label>Delivery Charge</label>
+                <input type="number" id="sDeliveryFee" min="0" />
+              </div>
+              <div class="form-group">
+                <label>Free Delivery Above (0 = disabled)</label>
+                <input type="number" id="sFreeAbove" min="0" />
+              </div>
+            </div>
+
+            <hr style="border:none;border-top:1px solid var(--border);margin:16px 0;" />
+            <h3 style="font-size:1rem;margin-bottom:10px;">💳 Payment QR Confirmation Setup</h3>
+
+            <div class="grid-2">
+              <div class="form-group">
+                <label>Restaurant UPI ID (auto-generates exact-amount Payment QR)</label>
+                <input type="text" id="sUpiId" placeholder="e.g. myrestaurant@okicici" />
+              </div>
+              <div class="form-group">
+                <label>Upload Your Payment QR Image (GPay / PhonePe / Paytm)</label>
+                <input type="file" id="sQrFile" accept="image/*" />
+              </div>
+            </div>
+
+            <div id="uploadedQrPreviewWrap" style="margin-bottom:14px;display:none;">
+              <label style="display:block;font-size:0.82rem;font-weight:700;color:var(--text-muted);margin-bottom:6px;">
+                Saved Payment QR Preview:
+              </label>
+              <img id="uploadedQrPreview" alt="Payment QR" style="max-width:180px;border:1px solid var(--border);border-radius:10px;padding:6px;background:#fff;" />
+              <div>
+                <button type="button" id="clearQrBtn" class="btn-danger" style="margin-top:6px;">Remove Uploaded QR</button>
+              </div>
+            </div>
+
+            <hr style="border:none;border-top:1px solid var(--border);margin:16px 0;" />
+            <div class="form-group" style="max-width:260px;">
+              <label>Change Admin PIN (leave blank to keep current)</label>
+              <input type="password" id="sNewPin" placeholder="Min 4 characters" />
+            </div>
+
+            <button type="submit" class="btn-primary">💾 Save All Settings</button>
+          </form>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Payment QR Share Modal -->
+  <div id="paymentModal" class="modal-backdrop">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h2>💳 Share Payment QR on WhatsApp</h2>
+        <button id="closePayModalBtn" class="btn-close">✕</button>
+      </div>
+      <div class="modal-body" style="text-align:center;">
+        <p id="payModalSubtitle" style="font-size:0.9rem;color:var(--text-muted);margin-bottom:12px;"></p>
+
+        <div id="payQrDisplay" style="margin:12px auto;display:flex;flex-direction:column;align-items:center;gap:8px;"></div>
+
+        <div style="display:flex;gap:8px;justify-content:center;margin-bottom:14px;">
+          <button type="button" id="downloadOrderPayQrBtn" class="btn-secondary">⬇️ Download Payment QR Image</button>
+        </div>
+
+        <div class="info-note" style="text-align:left;">
+          Tap <strong>Send Payment Request on WhatsApp</strong> below to open the customer's chat with the pre-filled Order ID, Amount &amp; UPI link — then attach the downloaded Payment QR image!
+        </div>
+
+        <a id="sendPayWaBtn" href="#" target="_blank" rel="noopener" class="btn-whatsapp">
+          💬 Send Payment Request on WhatsApp
+        </a>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script src="/qr-lib.js"></script>
+  <script src="/admin.js"></script>
+</body>
+</html>

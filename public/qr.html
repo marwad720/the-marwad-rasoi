@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>THE MARWAD RASOI • Scan QR Code</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body style="min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px;">
+  <div style="width:100%;max-width:440px;">
+    <div id="printableStandee" class="qr-standee">
+      <div style="font-size:0.78rem;font-weight:800;letter-spacing:1.5px;text-transform:uppercase;color:var(--primary);margin-bottom:4px;">
+        SCAN TO ORDER ON WHATSAPP
+      </div>
+      <h2 id="restName">THE MARWAD RASOI</h2>
+      <p id="restTagline">Scan with Phone Camera for Digital Menu</p>
+      <canvas id="qrCanvas"></canvas>
+      <div style="font-size:0.84rem;font-weight:700;color:var(--text);margin-top:6px;">
+        1. Scan QR &nbsp;•&nbsp; 2. Pick Dishes &nbsp;•&nbsp; 3. Order on WhatsApp
+      </div>
+      <div id="qrUrlText" style="font-size:0.74rem;color:var(--text-muted);margin-top:8px;word-break:break-all;"></div>
+    </div>
+
+    <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:16px;">
+      <button type="button" id="downloadBtn" class="btn-primary">⬇️ Download QR PNG</button>
+      <button type="button" onclick="window.print()" class="btn-secondary">🖨️ Print Standee</button>
+      <a href="/" class="btn-secondary">🍽️ Open Menu</a>
+    </div>
+  </div>
+
+  <script src="./qr-lib.js"></script>
+  <script>
+    (async () => {
+      let targetUrl = location.origin;
+      try {
+        const cfg = await (await fetch('/api/config')).json();
+        if (cfg.settings) {
+          document.getElementById('restName').textContent = cfg.settings.restaurantName || 'THE MARWAD RASOI';
+          if (cfg.settings.tagline) document.getElementById('restTagline').textContent = cfg.settings.tagline;
+          if (cfg.settings.publicMenuUrl) targetUrl = cfg.settings.publicMenuUrl;
+        }
+      } catch (_) {}
+
+      if (targetUrl === location.origin && (location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+        try {
+          const net = await (await fetch('/api/network-info')).json();
+          if (net.suggestedLanUrl) targetUrl = net.suggestedLanUrl;
+        } catch (_) {}
+      }
+
+      const canvas = document.getElementById('qrCanvas');
+      window.QRCodeGen.renderToCanvas(canvas, targetUrl, { size: 270, margin: 4 });
+      document.getElementById('qrUrlText').textContent = targetUrl;
+
+      document.getElementById('downloadBtn').addEventListener('click', () => {
+        const a = document.createElement('a');
+        a.href = canvas.toDataURL('image/png');
+        a.download = 'the-marwad-rasoi-menu-qr.png';
+        a.click();
+      });
+    })();
+  </script>
+</body>
+</html>

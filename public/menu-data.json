@@ -1,0 +1,149 @@
+{
+  "settings": {
+    "restaurantName": "THE MARWAD RASOI",
+    "tagline": "Authentic Flavors • Freshly Cooked • Order via WhatsApp",
+    "whatsappNumber": "919782221797",
+    "currency": "₹",
+    "upiId": "vijay.singh725@ybl",
+    "paymentQrDataUrl": "",
+    "restaurantAddress": "Maharana pratap road near rangoli garden",
+    "openHours": "11:00 AM – 11:00 PM",
+    "deliveryFee": 30,
+    "freeDeliveryAbove": 499,
+    "publicMenuUrl": ""
+  },
+  "menu": [
+    {
+      "id": "item-1",
+      "name": "Paneer Tikka Platter",
+      "category": "Starters",
+      "price": 249,
+      "isVeg": true,
+      "description": "Char-grilled cottage cheese cubes marinated in spiced yogurt & herbs, served with mint chutney.",
+      "emoji": "🧀",
+      "imageUrl": "",
+      "available": true,
+      "bestseller": true
+    },
+    {
+      "id": "item-2",
+      "name": "Crispy Corn Salt & Pepper",
+      "category": "Starters",
+      "price": 179,
+      "isVeg": true,
+      "description": "Golden fried sweet corn kernels tossed with bell peppers, crushed pepper, and spring onions.",
+      "emoji": "🌽",
+      "imageUrl": "",
+      "available": true,
+      "bestseller": false
+    },
+    {
+      "id": "item-3",
+      "name": "Tandoori Chicken (Half)",
+      "category": "Starters",
+      "price": 320,
+      "isVeg": false,
+      "description": "Smoky clay-oven roasted chicken marinated overnight in traditional Kashmiri spices.",
+      "emoji": "🍗",
+      "imageUrl": "",
+      "available": true,
+      "bestseller": true
+    },
+    {
+      "id": "item-4",
+      "name": "Butter Paneer Masala",
+      "category": "Main Course",
+      "price": 289,
+      "isVeg": true,
+      "description": "Soft paneer simmered in rich, velvety tomato-cashew gravy finished with butter & kasuri methi.",
+      "emoji": "🍛",
+      "imageUrl": "",
+      "available": true,
+      "bestseller": true
+    },
+    {
+      "id": "item-5",
+      "name": "Dal Makhani",
+      "category": "Main Course",
+      "price": 239,
+      "isVeg": true,
+      "description": "Slow-cooked black lentils simmered overnight with cream, butter, and aromatic spices.",
+      "emoji": "🍲",
+      "imageUrl": "",
+      "available": true,
+      "bestseller": false
+    },
+    {
+      "id": "item-6",
+      "name": "Chicken Dum Biryani",
+      "category": "Main Course",
+      "price": 349,
+      "isVeg": false,
+      "description": "Fragrant long-grain basmati rice layered with spiced chicken, saffron, and caramelized onions. Served with raita.",
+      "emoji": "🍚",
+      "imageUrl": "",
+      "available": true,
+      "bestseller": true
+    },
+    {
+      "id": "item-7",
+      "name": "Garlic Butter Naan",
+      "category": "Breads & Rice",
+      "price": 65,
+      "isVeg": true,
+      "description": "Soft tandoor-baked flatbread topped with roasted garlic, fresh coriander, and melted butter.",
+      "emoji": "🫓",
+      "imageUrl": "",
+      "available": true,
+      "bestseller": false
+    },
+    {
+      "id": "item-8",
+      "name": "Jeera Basmati Rice",
+      "category": "Breads & Rice",
+      "price": 149,
+      "isVeg": true,
+      "description": "Fluffy steamed basmati rice tempered with roasted cumin seeds and pure ghee.",
+      "emoji": "🍚",
+      "imageUrl": "",
+      "available": true,
+      "bestseller": false
+    },
+    {
+      "id": "item-9",
+      "name": "Mango Lassi",
+      "category": "Beverages",
+      "price": 119,
+      "isVeg": true,
+      "description": "Thick, chilled Alphonso mango yogurt smoothie topped with crushed pistachios.",
+      "emoji": "🥭",
+      "imageUrl": "",
+      "available": true,
+      "bestseller": true
+    },
+    {
+      "id": "item-10",
+      "name": "Fresh Lime Soda",
+      "category": "Beverages",
+      "price": 79,
+      "isVeg": true,
+      "description": "Refreshing sparkling lime cooler with a pinch of rock salt and mint.",
+      "emoji": "🍋",
+      "imageUrl": "",
+      "available": true,
+      "bestseller": false
+    },
+    {
+      "id": "item-11",
+      "name": "Hot Gulab Jamun (2 pcs)",
+      "category": "Desserts",
+      "price": 99,
+      "isVeg": true,
+      "description": "Melt-in-mouth khoya dumplings soaked in warm cardamom-rose sugar syrup.",
+      "emoji": "🍮",
+      "imageUrl": "",
+      "available": true,
+      "bestseller": false
+    }
+  ]
+}

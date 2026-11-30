@@ -1,0 +1,531 @@
+(() => {
+  'use strict';
+
+  const state = {
+    settings: {
+      restaurantName: 'Digital Menu',
+      tagline: '',
+      whatsappNumber: '',
+      currency: '₹',
+      deliveryFee: 0,
+      freeDeliveryAbove: 0
+    },
+    menu: [],
+    cart: {}, // { itemId: qty }
+    activeCategory: 'All',
+    vegOnly: false,
+    searchQuery: '',
+    capturedLat: null,
+    capturedLng: null
+  };
+
+  // DOM refs
+  const el = {
+    restaurantName: document.getElementById('restaurantName'),
+    restaurantTagline: document.getElementById('restaurantTagline'),
+    restaurantHours: document.getElementById('restaurantHours'),
+    restaurantAddress: document.getElementById('restaurantAddress'),
+    searchInput: document.getElementById('searchInput'),
+    vegToggleBtn: document.getElementById('vegToggleBtn'),
+    categoryPills: document.getElementById('categoryPills'),
+    menuContainer: document.getElementById('menuContainer'),
+    cartBarWrap: document.getElementById('cartBarWrap'),
+    cartBar: document.getElementById('cartBar'),
+    cartCountLabel: document.getElementById('cartCountLabel'),
+    cartTotalLabel: document.getElementById('cartTotalLabel'),
+    checkoutModal: document.getElementById('checkoutModal'),
+    closeModalBtn: document.getElementById('closeModalBtn'),
+    modalTitle: document.getElementById('modalTitle'),
+    checkoutStep: document.getElementById('checkoutStep'),
+    confirmationStep: document.getElementById('confirmationStep'),
+    cartItemsList: document.getElementById('cartItemsList'),
+    billSummary: document.getElementById('billSummary'),
+    checkoutForm: document.getElementById('checkoutForm'),
+    custName: document.getElementById('custName'),
+    custPhone: document.getElementById('custPhone'),
+    custAddress: document.getElementById('custAddress'),
+    custLocationUrl: document.getElementById('custLocationUrl'),
+    custNotes: document.getElementById('custNotes'),
+    captureLocationBtn: document.getElementById('captureLocationBtn'),
+    locationStatus: document.getElementById('locationStatus'),
+    placeOrderBtn: document.getElementById('placeOrderBtn'),
+    confirmedOrderId: document.getElementById('confirmedOrderId'),
+    reopenWhatsappLink: document.getElementById('reopenWhatsappLink'),
+    newOrderBtn: document.getElementById('newOrderBtn'),
+    toast: document.getElementById('toast')
+  };
+
+  function showToast(msg) {
+    el.toast.textContent = msg;
+    el.toast.classList.add('show');
+    clearTimeout(showToast._t);
+    showToast._t = setTimeout(() => el.toast.classList.remove('show'), 2500);
+  }
+
+  function escapeHtml(str) {
+    return String(str || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function formatMoney(amount) {
+    return `${state.settings.currency}${Number(amount).toFixed(0)}`;
+  }
+
+  function cleanPhone(num) {
+    return String(num || '').replace(/[^\d]/g, '');
+  }
+
+  function getCartItems() {
+    const items = [];
+    for (const [id, qty] of Object.entries(state.cart)) {
+      if (qty > 0) {
+        const item = state.menu.find((m) => m.id === id);
+        if (item) items.push({ ...item, qty });
+      }
+    }
+    return items;
+  }
+
+  function getBill() {
+    const items = getCartItems();
+    const subtotal = items.reduce((sum, i) => sum + i.price * i.qty, 0);
+    const totalQty = items.reduce((sum, i) => sum + i.qty, 0);
+    const freeAbove = Number(state.settings.freeDeliveryAbove || 0);
+    const fee = freeAbove > 0 && subtotal >= freeAbove ? 0 : Number(state.settings.deliveryFee || 0);
+    return { items, totalQty, subtotal, deliveryFee: subtotal > 0 ? fee : 0, total: subtotal + (subtotal > 0 ? fee : 0) };
+  }
+
+  function loadSavedCustomer() {
+    try {
+      const saved = JSON.parse(localStorage.getItem('qr_menu_customer') || '{}');
+      if (saved.name) el.custName.value = saved.name;
+      if (saved.phone) el.custPhone.value = saved.phone;
+      if (saved.address) el.custAddress.value = saved.address;
+    } catch (_) {}
+  }
+
+  function saveCustomerLocally() {
+    try {
+      localStorage.setItem(
+        'qr_menu_customer',
+        JSON.stringify({
+          name: el.custName.value.trim(),
+          phone: el.custPhone.value.trim(),
+          address: el.custAddress.value.trim()
+        })
+      );
+    } catch (_) {}
+  }
+
+  function renderHeader() {
+    document.title = `${state.settings.restaurantName} • Digital Menu`;
+    el.restaurantName.textContent = state.settings.restaurantName;
+    el.restaurantTagline.textContent = state.settings.tagline || '';
+    el.restaurantHours.textContent = state.settings.openHours ? `🕒 ${state.settings.openHours}` : '';
+    el.restaurantAddress.textContent = state.settings.restaurantAddress ? `📍 ${state.settings.restaurantAddress}` : '';
+  }
+
+  function renderCategories() {
+    const cats = ['All', ...new Set(state.menu.map((m) => m.category))];
+    el.categoryPills.innerHTML = cats
+      .map(
+        (cat) => `
+      <button type="button" class="cat-pill ${state.activeCategory === cat ? 'active' : ''}" data-cat="${escapeHtml(cat)}">
+        ${escapeHtml(cat)}
+      </button>
+    `
+      )
+      .join('');
+
+    el.categoryPills.querySelectorAll('.cat-pill').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.activeCategory = btn.dataset.cat;
+        renderCategories();
+        renderMenu();
+      });
+    });
+  }
+
+  function renderMenu() {
+    const q = state.searchQuery.trim().toLowerCase();
+    const filtered = state.menu.filter((item) => {
+      if (state.activeCategory !== 'All' && item.category !== state.activeCategory) return false;
+      if (state.vegOnly && !item.isVeg) return false;
+      if (q && !item.name.toLowerCase().includes(q) && !item.description.toLowerCase().includes(q)) return false;
+      return true;
+    });
+
+    if (filtered.length === 0) {
+      el.menuContainer.innerHTML = `
+        <div style="text-align:center;padding:48px 16px;color:var(--text-muted);">
+          <div style="font-size:2.2rem;margin-bottom:8px;">🍽️</div>
+          <p>No dishes match your filter.</p>
+        </div>`;
+      return;
+    }
+
+    // Group by category
+    const grouped = new Map();
+    for (const item of filtered) {
+      if (!grouped.has(item.category)) grouped.set(item.category, []);
+      grouped.get(item.category).push(item);
+    }
+
+    let html = '';
+    for (const [cat, items] of grouped.entries()) {
+      html += `
+        <h2 class="category-heading">
+          ${escapeHtml(cat)} <span class="category-count">${items.length}</span>
+        </h2>
+        <div class="menu-grid">
+          ${items.map((item) => renderMenuCard(item)).join('')}
+        </div>
+      `;
+    }
+    el.menuContainer.innerHTML = html;
+
+    // Bind add / qty buttons
+    el.menuContainer.querySelectorAll('[data-add]').forEach((btn) => {
+      btn.addEventListener('click', () => updateQty(btn.dataset.add, 1));
+    });
+    el.menuContainer.querySelectorAll('[data-dec]').forEach((btn) => {
+      btn.addEventListener('click', () => updateQty(btn.dataset.dec, -1));
+    });
+  }
+
+  function renderMenuCard(item) {
+    const qty = state.cart[item.id] || 0;
+    const thumbContent = item.imageUrl
+      ? `<img src="${escapeHtml(item.imageUrl)}" alt="${escapeHtml(item.name)}" loading="lazy" />`
+      : `<span>${escapeHtml(item.emoji || '🍽️')}</span>`;
+
+    let actionBtn = '';
+    if (!item.available) {
+      actionBtn = `<span style="font-size:0.78rem;color:var(--nonveg);font-weight:700;">Sold Out</span>`;
+    } else if (qty === 0) {
+      actionBtn = `<button type="button" class="btn-add" data-add="${escapeHtml(item.id)}">+ ADD</button>`;
+    } else {
+      actionBtn = `
+        <div class="qty-stepper">
+          <button type="button" data-dec="${escapeHtml(item.id)}">−</button>
+          <span>${qty}</span>
+          <button type="button" data-add="${escapeHtml(item.id)}">+</button>
+        </div>`;
+    }
+
+    return `
+      <article class="menu-card ${item.available ? '' : 'sold-out'}">
+        <div class="menu-card-info">
+          <div class="diet-row">
+            <span class="diet-icon ${item.isVeg ? '' : 'nonveg'}" title="${item.isVeg ? 'Veg' : 'Non-Veg'}"></span>
+            ${item.bestseller ? '<span class="badge-best">★ Bestseller</span>' : ''}
+          </div>
+          <h3>${escapeHtml(item.name)}</h3>
+          <p class="menu-desc">${escapeHtml(item.description)}</p>
+          <div class="menu-price">${formatMoney(item.price)}</div>
+        </div>
+        <div class="menu-card-media">
+          <div class="food-thumb">${thumbContent}</div>
+          ${actionBtn}
+        </div>
+      </article>
+    `;
+  }
+
+  function updateQty(itemId, delta) {
+    const next = (state.cart[itemId] || 0) + delta;
+    if (next <= 0) delete state.cart[itemId];
+    else state.cart[itemId] = next;
+    renderMenu();
+    renderCartBar();
+    if (el.checkoutModal.classList.contains('open')) {
+      renderCheckoutCart();
+    }
+  }
+
+  function renderCartBar() {
+    const bill = getBill();
+    if (bill.totalQty > 0) {
+      el.cartBarWrap.classList.add('visible');
+      el.cartCountLabel.textContent = `${bill.totalQty} ${bill.totalQty === 1 ? 'item' : 'items'} added`;
+      el.cartTotalLabel.textContent = formatMoney(bill.total);
+    } else {
+      el.cartBarWrap.classList.remove('visible');
+    }
+  }
+
+  function renderCheckoutCart() {
+    const bill = getBill();
+    if (bill.items.length === 0) {
+      closeModal();
+      return;
+    }
+
+    el.cartItemsList.innerHTML = bill.items
+      .map(
+        (item) => `
+      <div class="cart-item-row">
+        <div>
+          <div class="cart-item-name">${escapeHtml(item.name)}</div>
+          <div class="cart-item-sub">${formatMoney(item.price)} × ${item.qty} = <strong>${formatMoney(item.price * item.qty)}</strong></div>
+        </div>
+        <div class="qty-stepper">
+          <button type="button" data-mdec="${escapeHtml(item.id)}">−</button>
+          <span>${item.qty}</span>
+          <button type="button" data-madd="${escapeHtml(item.id)}">+</button>
+        </div>
+      </div>
+    `
+      )
+      .join('');
+
+    el.cartItemsList.querySelectorAll('[data-madd]').forEach((b) =>
+      b.addEventListener('click', () => updateQty(b.dataset.madd, 1))
+    );
+    el.cartItemsList.querySelectorAll('[data-mdec]').forEach((b) =>
+      b.addEventListener('click', () => updateQty(b.dataset.mdec, -1))
+    );
+
+    const freeAbove = Number(state.settings.freeDeliveryAbove || 0);
+    const feeLabel =
+      bill.deliveryFee === 0
+        ? '<span style="color:var(--veg);font-weight:700;">FREE</span>'
+        : formatMoney(bill.deliveryFee);
+
+    el.billSummary.innerHTML = `
+      <div class="bill-row"><span>Item Subtotal</span><span>${formatMoney(bill.subtotal)}</span></div>
+      <div class="bill-row">
+        <span>Delivery Charge ${freeAbove > 0 ? `(Free above ${formatMoney(freeAbove)})` : ''}</span>
+        <span>${feeLabel}</span>
+      </div>
+      <div class="bill-row total"><span>Grand Total</span><span>${formatMoney(bill.total)}</span></div>
+    `;
+  }
+
+  function openModal() {
+    el.modalTitle.textContent = 'Review Order & Send on WhatsApp';
+    el.checkoutStep.style.display = 'block';
+    el.confirmationStep.style.display = 'none';
+    renderCheckoutCart();
+    el.checkoutModal.classList.add('open');
+  }
+
+  function closeModal() {
+    el.checkoutModal.classList.remove('open');
+  }
+
+  function buildWhatsAppMessage(order) {
+    const lines = [
+      `🍽️ *NEW ORDER — ${state.settings.restaurantName}*`,
+      `🆔 *Order ID:* ${order.id}`,
+      `🕒 *Time:* ${new Date(order.createdAt).toLocaleString()}`,
+      ``,
+      `📋 *ORDER ITEMS:*`
+    ];
+
+    order.items.forEach((item, idx) => {
+      lines.push(`${idx + 1}. ${item.name} × ${item.qty} — ${formatMoney(item.price * item.qty)}`);
+    });
+
+    lines.push(``);
+    lines.push(`Subtotal: ${formatMoney(order.subtotal)}`);
+    lines.push(`Delivery: ${order.deliveryFee === 0 ? 'FREE' : formatMoney(order.deliveryFee)}`);
+    lines.push(`💰 *GRAND TOTAL: ${formatMoney(order.total)}*`);
+    lines.push(``);
+    lines.push(`👤 *CUSTOMER DETAILS:*`);
+    lines.push(`• *Name:* ${order.customer.name}`);
+    lines.push(`• *Contact No:* ${order.customer.phone}`);
+    lines.push(`• *Address:* ${order.customer.address}`);
+    if (order.customer.locationUrl) {
+      lines.push(`• *Live Location:* ${order.customer.locationUrl}`);
+    } else {
+      lines.push(`• *Live Location:* (Customer can attach WhatsApp location pin)`);
+    }
+    if (order.customer.notes) {
+      lines.push(`• *Notes:* ${order.customer.notes}`);
+    }
+    lines.push(``);
+    lines.push(`✅ Please share your *Payment QR Code* here to confirm my order.`);
+
+    return lines.join('\n');
+  }
+
+  // Geolocation capture
+  el.captureLocationBtn.addEventListener('click', () => {
+    if (!navigator.geolocation) {
+      el.locationStatus.textContent = 'Geolocation is not supported on this browser. Please paste your Google Maps link below.';
+      return;
+    }
+    el.captureLocationBtn.disabled = true;
+    el.captureLocationBtn.textContent = '📡 Detecting your GPS location...';
+    el.locationStatus.textContent = 'Please allow location permission when prompted...';
+
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const lat = pos.coords.latitude.toFixed(6);
+        const lng = pos.coords.longitude.toFixed(6);
+        state.capturedLat = Number(lat);
+        state.capturedLng = Number(lng);
+        const mapsUrl = `https://maps.google.com/?q=${lat},${lng}`;
+        el.custLocationUrl.value = mapsUrl;
+        el.locationStatus.innerHTML = `✅ Location captured! <a href="${mapsUrl}" target="_blank" rel="noopener">Preview on Google Maps</a>`;
+        el.captureLocationBtn.disabled = false;
+        el.captureLocationBtn.textContent = '📍 Update My Live GPS Location';
+        showToast('Live location attached!');
+      },
+      (err) => {
+        el.captureLocationBtn.disabled = false;
+        el.captureLocationBtn.textContent = '📍 Share My Live GPS Location';
+        el.locationStatus.textContent =
+          `Could not auto-detect GPS (${err.message}). Note: GPS works on HTTPS or localhost. You can paste your Google Maps link below or share live location directly in WhatsApp.`;
+      },
+      { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 }
+    );
+  });
+
+  // Submit order -> save on server -> open WhatsApp
+  el.checkoutForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const bill = getBill();
+    if (bill.items.length === 0) return;
+
+    const restaurantPhone = cleanPhone(state.settings.whatsappNumber);
+    if (!restaurantPhone) {
+      alert('Restaurant WhatsApp number is not configured yet. Please set it in the Owner Panel.');
+      return;
+    }
+
+    saveCustomerLocally();
+
+    const payload = {
+      items: bill.items.map((i) => ({ id: i.id, name: i.name, price: i.price, qty: i.qty })),
+      customer: {
+        name: el.custName.value.trim(),
+        phone: el.custPhone.value.trim(),
+        address: el.custAddress.value.trim(),
+        locationUrl: el.custLocationUrl.value.trim(),
+        lat: state.capturedLat,
+        lng: state.capturedLng,
+        notes: el.custNotes.value.trim()
+      }
+    };
+
+    el.placeOrderBtn.disabled = true;
+    el.placeOrderBtn.textContent = '⏳ Preparing WhatsApp Order...';
+
+    try {
+      let order;
+      if (state.staticMode) {
+        order = {
+          id: 'ORD-' + Math.floor(1000 + Math.random() * 9000),
+          createdAt: new Date().toISOString(),
+          items: payload.items,
+          subtotal: bill.subtotal,
+          deliveryFee: bill.deliveryFee,
+          total: bill.total,
+          customer: payload.customer
+        };
+      } else {
+        const resp = await fetch('/api/orders', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const data = await resp.json();
+        if (!resp.ok) throw new Error(data.error || 'Failed to place order');
+        order = data.order;
+      }
+
+      const msg = buildWhatsAppMessage(order);
+      const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+      const waUrl = isMobile
+        ? `https://api.whatsapp.com/send?phone=${restaurantPhone}&text=${encodeURIComponent(msg)}`
+        : `https://web.whatsapp.com/send?phone=${restaurantPhone}&text=${encodeURIComponent(msg)}`;
+
+      // Show confirmation screen
+      el.confirmedOrderId.textContent = order.id;
+      el.reopenWhatsappLink.href = waUrl;
+      el.reopenWhatsappLink.textContent = `💬 Open WhatsApp & Send Order (+${restaurantPhone})`;
+      el.modalTitle.textContent = 'Tap Send in WhatsApp!';
+      el.checkoutStep.style.display = 'none';
+      el.confirmationStep.style.display = 'block';
+
+      // Clear cart
+      state.cart = {};
+      renderMenu();
+      renderCartBar();
+
+      // Open WhatsApp reliably (use direct navigation on mobile to avoid popup blockers)
+      if (isMobile) {
+        window.location.href = waUrl;
+      } else {
+        const win = window.open(waUrl, '_blank');
+        if (!win || win.closed || typeof win.closed === 'undefined') {
+          window.location.href = waUrl;
+        }
+      }
+    } catch (err) {
+      alert(err.message || 'Could not place order. Please try again.');
+    } finally {
+      el.placeOrderBtn.disabled = false;
+      el.placeOrderBtn.textContent = '💬 Place Order via WhatsApp';
+    }
+  });
+
+  // UI Event bindings
+  el.searchInput.addEventListener('input', (e) => {
+    state.searchQuery = e.target.value;
+    renderMenu();
+  });
+
+  el.vegToggleBtn.addEventListener('click', () => {
+    state.vegOnly = !state.vegOnly;
+    el.vegToggleBtn.classList.toggle('active', state.vegOnly);
+    renderMenu();
+  });
+
+  el.cartBar.addEventListener('click', openModal);
+  el.closeModalBtn.addEventListener('click', closeModal);
+  el.checkoutModal.addEventListener('click', (e) => {
+    if (e.target === el.checkoutModal) closeModal();
+  });
+  el.newOrderBtn.addEventListener('click', closeModal);
+
+  // Init
+  async function init() {
+    loadSavedCustomer();
+    try {
+      let data = null;
+      try {
+        const resp = await fetch('/api/config');
+        if (resp.ok) {
+          data = await resp.json();
+          state.staticMode = false;
+        }
+      } catch (_) {}
+
+      if (!data) {
+        const staticResp = await fetch('./menu-data.json');
+        if (!staticResp.ok) throw new Error('Menu data not found');
+        data = await staticResp.json();
+        state.staticMode = true;
+        const adminLink = document.querySelector('.admin-link');
+        if (adminLink) adminLink.style.display = 'none';
+      }
+
+      state.settings = data.settings;
+      state.menu = data.menu || [];
+      renderHeader();
+      renderCategories();
+      renderMenu();
+      renderCartBar();
+    } catch (err) {
+      el.menuContainer.innerHTML = `<p style="text-align:center;color:var(--nonveg);padding:40px;">Failed to load menu. Is the server running?</p>`;
+    }
+  }
+
+  init();
+})();

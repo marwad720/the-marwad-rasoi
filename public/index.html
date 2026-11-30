@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <title>THE MARWAD RASOI • Digital Menu</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <!-- Restaurant Hero -->
+  <header class="hero">
+    <div class="hero-inner">
+      <div class="hero-top">
+        <span class="status-pill"><span class="status-dot"></span> Open for WhatsApp Orders</span>
+        <a href="/admin" class="admin-link">🔐 Owner Panel</a>
+      </div>
+      <h1 id="restaurantName">THE MARWAD RASOI</h1>
+      <p class="hero-tagline" id="restaurantTagline"></p>
+      <div class="hero-meta">
+        <span id="restaurantHours"></span>
+        <span id="restaurantAddress"></span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Search & Categories -->
+  <section class="controls-bar">
+    <div class="controls-inner">
+      <div class="search-row">
+        <input
+          type="search"
+          id="searchInput"
+          class="search-input"
+          placeholder="Search dishes, biryani, paneer, drinks..."
+        />
+        <button id="vegToggleBtn" class="veg-toggle" type="button">
+          <span class="diet-icon"></span> Veg Only
+        </button>
+      </div>
+      <div id="categoryPills" class="category-pills"></div>
+    </div>
+  </section>
+
+  <!-- Menu List -->
+  <main class="container" id="menuContainer">
+    <p style="text-align:center;color:var(--text-muted);padding:40px 0;">Loading delicious dishes...</p>
+  </main>
+
+  <!-- Sticky Cart Bar -->
+  <div id="cartBarWrap" class="cart-bar-wrap">
+    <div id="cartBar" class="cart-bar" role="button" tabindex="0">
+      <div class="cart-bar-left">
+        <span id="cartCountLabel" class="cart-bar-count">0 items</span>
+        <span id="cartTotalLabel" class="cart-bar-total">₹0</span>
+      </div>
+      <div class="cart-bar-cta">
+        View Cart &amp; Order <span>→</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Checkout Modal / Drawer -->
+  <div id="checkoutModal" class="modal-backdrop">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h2 id="modalTitle">Your Order</h2>
+        <button id="closeModalBtn" class="btn-close" aria-label="Close">✕</button>
+      </div>
+      <div class="modal-body" id="checkoutStep">
+        <div id="cartItemsList"></div>
+
+        <div class="bill-box" id="billSummary"></div>
+
+        <div class="info-note">
+          📲 <strong>How it works:</strong> Tap "Send Order on WhatsApp" below. Our restaurant will receive your order, contact no, address &amp; location and reply with our <strong>Payment QR</strong> on WhatsApp to confirm!
+        </div>
+
+        <form id="checkoutForm">
+          <div class="form-section-title">👤 Customer &amp; Delivery Details</div>
+
+          <div class="form-group">
+            <label for="custName">Your Name *</label>
+            <input type="text" id="custName" required placeholder="e.g. Rahul Sharma" />
+          </div>
+
+          <div class="form-group">
+            <label for="custPhone">Contact / WhatsApp Number *</label>
+            <input type="tel" id="custPhone" required placeholder="e.g. +91 98765 43210" />
+          </div>
+
+          <div class="form-group">
+            <label for="custAddress">Full Delivery Address (House/Flat, Street, Landmark) *</label>
+            <textarea id="custAddress" rows="3" required placeholder="Flat 402, Sunshine Residency, Near City Mall..."></textarea>
+          </div>
+
+          <div class="location-box">
+            <button type="button" id="captureLocationBtn" class="btn-location">
+              📍 Share My Live GPS Location
+            </button>
+            <div id="locationStatus" class="location-status">
+              Tap above so the restaurant gets your exact Google Maps pin for fast delivery.
+            </div>
+            <div class="form-group" style="margin-top:10px;margin-bottom:0;">
+              <label for="custLocationUrl">Or paste Google Maps Location Link (optional)</label>
+              <input type="url" id="custLocationUrl" placeholder="https://maps.google.com/?q=..." />
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="custNotes">Cooking / Delivery Instructions (optional)</label>
+            <input type="text" id="custNotes" placeholder="e.g. Less spicy, call on arrival..." />
+          </div>
+
+          <button type="submit" id="placeOrderBtn" class="btn-whatsapp">
+            💬 Place Order via WhatsApp
+          </button>
+        </form>
+      </div>
+
+      <!-- Post-Order Confirmation View -->
+      <div class="modal-body" id="confirmationStep" style="display:none;text-align:center;">
+        <div style="font-size:3rem;margin-bottom:8px;">✅</div>
+        <h3 style="font-size:1.3rem;margin-bottom:6px;">Order Ready on WhatsApp!</h3>
+        <p style="color:var(--text-muted);font-size:0.9rem;margin-bottom:14px;">
+          Order ID: <strong id="confirmedOrderId"></strong>
+        </p>
+        <div class="info-note" style="text-align:left;">
+          <strong>Next Steps:</strong><br/>
+          1. Tap <strong>Send</strong> in the WhatsApp chat that just opened.<br/>
+          2. The restaurant will reply with their <strong>Payment QR Code</strong> on WhatsApp.<br/>
+          3. Scan &amp; pay to confirm your order!
+        </div>
+        <a id="reopenWhatsappLink" href="#" target="_blank" rel="noopener" class="btn-whatsapp" style="margin-bottom:10px;">
+          💬 Open WhatsApp Again
+        </a>
+        <button type="button" id="newOrderBtn" class="btn-secondary" style="width:100%;">
+          🍽️ Back to Menu
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script src="./app.js"></script>
+</body>
+</html>
