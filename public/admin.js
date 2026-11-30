@@ -635,6 +635,21 @@
       })
       .join('');
 
+    container.querySelectorAll('[data-broadcast-btn]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const orderId = btn.dataset.broadcastBtn;
+        try {
+          const res = await api(`/api/orders/${encodeURIComponent(orderId)}/broadcast-riders`, { method: 'POST' });
+          const idx = currentOrders.findIndex((o) => o.id === orderId);
+          if (idx >= 0) currentOrders[idx] = res.order;
+          renderOrders();
+          showToast(`📢 Alert sent to all active riders for ${orderId}! First to accept gets the ride.`);
+        } catch (err) {
+          alert(err.message);
+        }
+      });
+    });
+
     container.querySelectorAll('[data-assign-btn]').forEach((btn) => {
       btn.addEventListener('click', async () => {
         const orderId = btn.dataset.assignBtn;
@@ -776,16 +791,24 @@
       const opts = activeRiders
         .map((r) => `<option value="${escapeHtml(r.id)}">${escapeHtml(r.name)} (${escapeHtml(r.phone)} • ${formatMoney(r.feePerDelivery)}/del)</option>`)
         .join('');
+      const isBroadcasting = Boolean(order.riderBroadcast || order.status === 'paid' || order.status === 'preparing');
       return `
         <div style="background:#f8fafc;border:1px solid var(--border);border-radius:10px;padding:10px 12px;margin-bottom:12px;">
-          <div style="font-size:0.82rem;font-weight:800;margin-bottom:6px;">🛵 Assign Delivery Rider (Generates Pickup &amp; Drop OTPs)</div>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+            <div style="font-size:0.82rem;font-weight:800;">
+              ${isBroadcasting ? '📢 <span style="color:#c2410c;">Alerting All Riders — First to Accept Gets Ride!</span>' : '🛵 Dispatch to Delivery Riders'}
+            </div>
+            <button type="button" class="btn-primary" style="padding:6px 12px;font-size:0.8rem;" data-broadcast-btn="${escapeHtml(order.id)}">
+              📢 ${isBroadcasting ? 'Re-Alert All Riders' : 'Alert All Riders'}
+            </button>
+          </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <select data-rider-select="${escapeHtml(order.id)}" style="flex:1;min-width:190px;padding:7px 10px;font-size:0.85rem;">
-              <option value="">-- Select Rider --</option>
+            <select data-rider-select="${escapeHtml(order.id)}" style="flex:1;min-width:170px;padding:7px 10px;font-size:0.84rem;">
+              <option value="">-- Or Manually Assign Rider --</option>
               ${opts}
             </select>
-            <button type="button" class="btn-primary" style="padding:7px 14px;font-size:0.84rem;" data-assign-btn="${escapeHtml(order.id)}">
-              Assign Rider
+            <button type="button" class="btn-secondary" style="padding:7px 12px;font-size:0.82rem;" data-assign-btn="${escapeHtml(order.id)}">
+              Assign
             </button>
           </div>
         </div>`;

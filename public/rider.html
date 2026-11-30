@@ -55,7 +55,9 @@
       let trackingOrderId = '';
       let lastSentAt = 0;
       let pollTimer = null;
+      let rideAlarmTimer = null;
       let knownAssignedIds = new Set();
+      let knownAvailableIds = new Set();
       let riderDashboardData = null;
       let singleOrderData = null;
 
@@ -344,9 +346,23 @@
         });
       }
 
+      function stopRideAlert() {
+        if (rideAlarmTimer) {
+          clearInterval(rideAlarmTimer);
+          rideAlarmTimer = null;
+        }
+      }
+
+      function startRideAlert() {
+        playRiderChime();
+        if (!rideAlarmTimer) {
+          rideAlarmTimer = setInterval(playRiderChime, 2200);
+        }
+      }
+
       function renderDashboard() {
         if (!riderDashboardData) return;
-        const { rider, restaurant, orders } = riderDashboardData;
+        const { rider, restaurant, orders, availableOrders = [] } = riderDashboardData;
         const curr = restaurant.currency || '₹';
 
         logoutBtn.style.display = 'inline-flex';
@@ -358,6 +374,7 @@
         if (activeOrderId) {
           const found = orders.find((o) => o.id === activeOrderId);
           if (found) {
+            stopRideAlert();
             renderOrderDetail(restaurant, found, true);
             return;
           }
@@ -366,11 +383,47 @@
         const activeOrders = orders.filter((o) => o.status !== 'delivered' && o.status !== 'cancelled');
         const completedOrders = orders.filter((o) => o.status === 'delivered');
 
+        if (availableOrders.length > 0) {
+          startRideAlert();
+        } else {
+          stopRideAlert();
+        }
+
         if (activeOrders.length > 0) {
           startGpsTracking(activeOrders[0].id);
         } else {
-          stopGpsTracking('🟢 Online • Waiting for Orders');
+          stopGpsTracking('🟢 Online • Listening for Rides');
         }
+
+        const broadcastHtml = availableOrders.length
+          ? `
+            <div style="margin-bottom:14px;">
+              <h2 style="font-family:'Playfair Display',Georgia,serif;font-size:1.18rem;color:#dc2626;margin-bottom:10px;">
+                🚨 New Ride Requests (${availableOrders.length}) — First to Accept Gets It!
+              </h2>
+              ${availableOrders
+                .map(
+                  (o) => `
+                <div class="card" style="border:2.5px solid #ef4444;background:#fff7ed;box-shadow:0 8px 24px rgba(239,68,68,0.22);">
+                  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+                    <strong style="font-size:1.08rem;color:#dc2626;">🔔 ${escapeHtml(o.id)}</strong>
+                    <span style="background:#16a34a;color:#fff;padding:4px 10px;border-radius:999px;font-weight:900;font-size:0.84rem;">
+                      Payout: ${curr}${o.riderFee}
+                    </span>
+                  </div>
+                  <div style="font-size:0.87rem;margin-bottom:10px;">
+                    <div><strong>📍 Pickup:</strong> ${escapeHtml(restaurant.name)} (${escapeHtml(restaurant.address || '')})</div>
+                    <div style="margin-top:4px;"><strong>📍 Drop:</strong> ${escapeHtml(o.customer.name)} — ${escapeHtml(o.customer.address)}</div>
+                    <div style="margin-top:4px;color:var(--text-muted);">Order Value: ${curr}${o.total} • ${(o.items || []).length} item(s)</div>
+                  </div>
+                  <button type="button" class="btn-whatsapp" data-accept-ride="${escapeHtml(o.id)}" style="font-size:1rem;padding:13px;">
+                    ✅ ACCEPT RIDE NOW
+                  </button>
+                </div>`
+                )
+                .join('')}
+            </div>`
+          : '';
 
         const activeHtml = activeOrders.length
           ? activeOrders
@@ -396,10 +449,10 @@
               </div>`
               )
               .join('')
-          : `<div class="card" style="text-align:center;padding:30px 16px;color:var(--text-muted);">
+          : `<div class="card" style="text-align:center;padding:28px 16px;color:var(--text-muted);">
               <div style="font-size:2rem;margin-bottom:6px;">🛵</div>
               <strong>No active deliveries right now</strong>
-              <p style="font-size:0.82rem;margin-top:4px;">Auto-refreshing every 6 seconds. New assigned orders will appear here automatically!</p>
+              <p style="font-size:0.82rem;margin-top:4px;">Auto-refreshing every 5 seconds. Confirmed restaurant orders will ring here automatically!</p>
             </div>`;
 
         const doneHtml = completedOrders.length
@@ -419,6 +472,8 @@
           : `<p style="font-size:0.84rem;color:var(--text-muted);text-align:center;padding:10px 0;">No completed deliveries yet.</p>`;
 
         mainEl.innerHTML = `
+          ${broadcastHtml}
+
           <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:14px;">
             <div class="card" style="margin-bottom:0;padding:12px;text-align:center;">
               <div style="font-size:0.7rem;color:var(--text-muted);font-weight:700;">COMPLETED</div>
@@ -435,7 +490,7 @@
           </div>
 
           <h2 style="font-family:'Playfair Display',Georgia,serif;font-size:1.15rem;margin-bottom:10px;">
-            🔥 Active Deliveries (${activeOrders.length})
+            🔥 My Active Deliveries (${activeOrders.length})
           </h2>
           ${activeHtml}
 
@@ -444,6 +499,30 @@
             ${doneHtml}
           </div>
         `;
+
+        mainEl.querySelectorAll('[data-accept-ride]').forEach((btn) => {
+          btn.addEventListener('click', async () => {
+            const ordId = btn.dataset.acceptRide;
+            btn.disabled = true;
+            btn.textContent = '⏳ Accepting Ride...';
+            try {
+              const resp = await fetch(`/api/delivery/${encodeURIComponent(ordId)}/accept`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ riderId: rider.id })
+              });
+              const data = await resp.json();
+              if (!resp.ok) throw new Error(data.error || 'Could not accept ride');
+              stopRideAlert();
+              activeOrderId = ordId;
+              showToast('🎉 Ride Accepted! Head to Pickup & share GPS.');
+              await loadRiderDashboard(false);
+            } catch (err) {
+              alert(err.message);
+              await loadRiderDashboard(false);
+            }
+          });
+        });
 
         mainEl.querySelectorAll('[data-open-ord]').forEach((card) => {
           card.addEventListener('click', () => {
@@ -461,20 +540,23 @@
             if (isInitial) renderLoginScreen(data.error || 'Could not sign in');
             return;
           }
-          const incomingIds = (data.orders || []).filter((o) => o.status !== 'delivered').map((o) => o.id);
+          const incomingAssigned = (data.orders || []).filter((o) => o.status !== 'delivered').map((o) => o.id);
+          const incomingAvail = (data.availableOrders || []).map((o) => o.id);
+
           if (!isInitial) {
-            const hasNew = incomingIds.some((id) => !knownAssignedIds.has(id));
+            const hasNew = incomingAssigned.some((id) => !knownAssignedIds.has(id)) || incomingAvail.some((id) => !knownAvailableIds.has(id));
             if (hasNew) {
               playRiderChime();
-              showToast('🔔 New Delivery Assigned!');
+              showToast('🔔 New Ride Available — Tap Accept!');
             }
           }
-          incomingIds.forEach((id) => knownAssignedIds.add(id));
+          incomingAssigned.forEach((id) => knownAssignedIds.add(id));
+          incomingAvail.forEach((id) => knownAvailableIds.add(id));
           riderDashboardData = data;
           renderDashboard();
 
           if (!pollTimer) {
-            pollTimer = setInterval(() => loadRiderDashboard(false), 6000);
+            pollTimer = setInterval(() => loadRiderDashboard(false), 5000);
           }
         } catch (err) {
           if (isInitial) renderLoginScreen('Network error. Please try again.');
