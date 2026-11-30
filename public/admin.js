@@ -7,6 +7,7 @@
   let currentOrders = [];
   let currentSales = null;
   let currentCustomers = [];
+  let currentRiders = [];
   let pendingQrDataUrl = null; // tracks uploaded Payment QR in settings
   let activePayQrDataUrl = ''; // tracks current order payment QR for download
 
@@ -151,11 +152,20 @@
           currentOrders = latestOrders;
           renderOrders();
           startContinuousAlarm(newlyArrived);
-          // Also refresh sales & customers in background
+          // Also refresh sales, customers & riders in background
           Promise.all([
             api('/api/sales').then((r) => { currentSales = r.sales; renderSales(); }),
-            api('/api/customers').then((r) => { currentCustomers = r.customers; renderCustomers(); })
+            api('/api/customers').then((r) => { currentCustomers = r.customers; renderCustomers(); }),
+            api('/api/riders').then((r) => { currentRiders = r.riders; renderRiders(); })
           ]).catch(() => {});
+        } else {
+          // Silently update live rider GPS & OTP verification status if active deliveries exist
+          const hasActiveDelivery = latestOrders.some((o) => o.delivery && o.delivery.trackingActive);
+          if (hasActiveDelivery || JSON.stringify(latestOrders.map((o) => o.status)) !== JSON.stringify(currentOrders.map((o) => o.status))) {
+            currentOrders = latestOrders;
+            renderOrders();
+            api('/api/riders').then((r) => { currentRiders = r.riders; renderRiders(); }).catch(() => {});
+          }
         }
       } catch (_) {}
     }, 5000);
@@ -166,7 +176,8 @@
     payment_qr_sent: '📲 Payment QR Sent',
     paid: '✅ Paid & Confirmed',
     preparing: '👨‍🍳 Preparing',
-    delivered: '🛵 Delivered',
+    out_for_delivery: '🛵 Out for Delivery',
+    delivered: '✅ Delivered',
     cancelled: '❌ Cancelled'
   };
 
@@ -299,13 +310,14 @@
     });
   });
 
-  // Load config + orders + sales + customers + network info
+  // Load config + orders + sales + customers + riders + network info
   async function loadAllData() {
-    const [cfg, ordRes, salesRes, custRes, netInfo] = await Promise.all([
+    const [cfg, ordRes, salesRes, custRes, ridersRes, netInfo] = await Promise.all([
       api('/api/config'),
       api('/api/orders'),
       api('/api/sales').catch(() => ({ sales: null })),
       api('/api/customers').catch(() => ({ customers: [] })),
+      api('/api/riders').catch(() => ({ riders: [] })),
       fetch('/api/network-info').then((r) => r.json()).catch(() => ({}))
     ]);
 
@@ -314,6 +326,7 @@
     currentOrders = ordRes.orders || [];
     currentSales = salesRes.sales || null;
     currentCustomers = custRes.customers || [];
+    currentRiders = ridersRes.riders || [];
 
     const dbBadge = document.getElementById('dbStatusBadge');
     if (dbBadge && cfg.dbStatus) {
@@ -347,6 +360,7 @@
 
     populateSettingsForm();
     renderOrders();
+    renderRiders();
     renderSales();
     renderCustomers();
     renderAdminMenu();
@@ -439,6 +453,8 @@
               </div>
             </div>
 
+            ${renderOrderDeliveryBox(order)}
+
             <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;">
               <button type="button" class="btn-whatsapp" style="width:auto;padding:9px 14px;font-size:0.86rem;" data-payqr="${escapeHtml(order.id)}">
                 💳 Share Payment QR on WhatsApp
@@ -454,6 +470,27 @@
         `;
       })
       .join('');
+
+    container.querySelectorAll('[data-assign-btn]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const orderId = btn.dataset.assignBtn;
+        const sel = container.querySelector(`[data-rider-select="${orderId}"]`);
+        const riderId = sel ? sel.value : '';
+        if (!riderId) return showToast('Please select a rider first');
+        try {
+          const res = await api(`/api/orders/${encodeURIComponent(orderId)}/assign-rider`, {
+            method: 'POST',
+            body: JSON.stringify({ riderId })
+          });
+          const idx = currentOrders.findIndex((o) => o.id === orderId);
+          if (idx >= 0) currentOrders[idx] = res.order;
+          renderOrders();
+          showToast(`Rider assigned to ${orderId} — OTPs generated!`);
+        } catch (err) {
+          alert(err.message);
+        }
+      });
+    });
 
     container.querySelectorAll('[data-status-order]').forEach((sel) => {
       sel.addEventListener('change', async () => {
@@ -480,6 +517,304 @@
       });
     });
   }
+
+  function buildWaHref(phone, text) {
+    let p = cleanPhone(phone);
+    if (p.length === 10) p = '91' + p;
+    const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+    return isMobile
+      ? `https://api.whatsapp.com/send?phone=${p}&text=${encodeURIComponent(text)}`
+      : `https://web.whatsapp.com/send?phone=${p}&text=${encodeURIComponent(text)}`;
+  }
+
+  function renderOrderDeliveryBox(order) {
+    const activeRiders = currentRiders.filter((r) => r.active !== false);
+    const deliv = order.delivery;
+    const baseUrl = (currentSettings.publicMenuUrl || location.origin).replace(/\/+$/, '');
+
+    if (!deliv) {
+      if (activeRiders.length === 0) {
+        return `
+          <div style="background:#fff7ed;border:1px dashed #fb923c;border-radius:10px;padding:10px 12px;margin-bottom:12px;font-size:0.84rem;color:#9a3412;">
+            🛵 <strong>No Riders Added Yet:</strong> Go to the <strong>🛵 Riders</strong> tab to add a delivery rider.
+          </div>`;
+      }
+      const opts = activeRiders
+        .map((r) => `<option value="${escapeHtml(r.id)}">${escapeHtml(r.name)} (${escapeHtml(r.phone)} • ${formatMoney(r.feePerDelivery)}/del)</option>`)
+        .join('');
+      return `
+        <div style="background:#f8fafc;border:1px solid var(--border);border-radius:10px;padding:10px 12px;margin-bottom:12px;">
+          <div style="font-size:0.82rem;font-weight:800;margin-bottom:6px;">🛵 Assign Delivery Rider (Generates Pickup &amp; Drop OTPs)</div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <select data-rider-select="${escapeHtml(order.id)}" style="flex:1;min-width:190px;padding:7px 10px;font-size:0.85rem;">
+              <option value="">-- Select Rider --</option>
+              ${opts}
+            </select>
+            <button type="button" class="btn-primary" style="padding:7px 14px;font-size:0.84rem;" data-assign-btn="${escapeHtml(order.id)}">
+              Assign Rider
+            </button>
+          </div>
+        </div>`;
+    }
+
+    const riderPortalUrl = `${baseUrl}/rider.html?order=${encodeURIComponent(order.id)}`;
+    const custLoc = order.customer.locationUrl || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(order.customer.address)}`;
+
+    const riderWaMsg = [
+      `🛵 *NEW DELIVERY — ${currentSettings.restaurantName || 'Restaurant'}*`,
+      `🆔 *Order ID:* ${order.id}`,
+      `💰 *Delivery Payout:* ${formatMoney(deliv.riderFee)}`,
+      ``,
+      `👤 *CUSTOMER DETAILS:*`,
+      `• *Name:* ${order.customer.name}`,
+      `• *Contact No:* ${order.customer.phone}`,
+      `• *Address:* ${order.customer.address}`,
+      `• *Customer Location:* ${custLoc}`,
+      ``,
+      `📍 *OPEN LIVE TRACKING & ENTER OTPs HERE:*`,
+      riderPortalUrl,
+      ``,
+      `1️⃣ Collect food & enter *Pickup OTP* from restaurant.`,
+      `2️⃣ Deliver to customer & enter *Customer Drop OTP* to close delivery.`
+    ].join('\n');
+
+    const custOtpWaMsg = [
+      `🛵 *Your Order ${order.id} from ${currentSettings.restaurantName || 'Restaurant'} is Confirmed!*`,
+      ``,
+      `👤 *Delivery Rider:* ${deliv.riderName} (${deliv.riderPhone})`,
+      `🔐 *Your 4-Digit Delivery OTP:* *${deliv.dropOtp}*`,
+      ``,
+      `Please share this OTP with the rider ONLY when you receive your food.`
+    ].join('\n');
+
+    let trackHtml = '';
+    if (order.status === 'delivered' || deliv.deliveredAt || deliv.trackingActive === false) {
+      trackHtml = `<span style="color:var(--veg);font-weight:800;">✅ Delivered &amp; Live Tracking Closed</span>`;
+    } else if (deliv.riderLocation && deliv.riderLocation.lat) {
+      const rMapUrl = `https://maps.google.com/?q=${deliv.riderLocation.lat},${deliv.riderLocation.lng}`;
+      const ago = new Date(deliv.riderLocation.updatedAt).toLocaleTimeString();
+      trackHtml = `
+        <span style="color:#16a34a;font-weight:800;">🟢 Live Tracking Active (${ago})</span>
+        &nbsp;•&nbsp;
+        <a href="${rMapUrl}" target="_blank" rel="noopener" style="color:#0284c7;font-weight:800;text-decoration:underline;">📍 Track Rider Live on Map ↗</a>
+      `;
+    } else {
+      trackHtml = `<span style="color:#b45309;font-weight:700;">📡 Waiting for rider to open tracking link &amp; share GPS</span>`;
+    }
+
+    return `
+      <div style="background:#f0f9ff;border:1.5px solid #7dd3fc;border-radius:12px;padding:12px;margin-bottom:12px;font-size:0.85rem;">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:8px;">
+          <div>
+            <strong>🛵 Rider:</strong> ${escapeHtml(deliv.riderName)}
+            (<a href="tel:${escapeHtml(deliv.riderPhone)}">${escapeHtml(deliv.riderPhone)}</a>)
+            • Payout: <strong>${formatMoney(deliv.riderFee)}</strong>
+          </div>
+          <div>${trackHtml}</div>
+        </div>
+
+        <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:10px;">
+          <div style="background:#fff;border:1px solid #bae6fd;border-radius:8px;padding:6px 10px;">
+            🔐 <strong>Pickup OTP (Restaurant):</strong>
+            <span style="font-size:1rem;font-weight:900;color:var(--primary);letter-spacing:2px;">${escapeHtml(deliv.pickupOtp)}</span>
+            ${deliv.pickedUpAt ? ' <span style="color:var(--veg);font-weight:700;">✓ Verified</span>' : ''}
+          </div>
+          <div style="background:#fff;border:1px solid #bae6fd;border-radius:8px;padding:6px 10px;">
+            🔐 <strong>Drop OTP (Customer):</strong>
+            <span style="font-size:1rem;font-weight:900;color:#0284c7;letter-spacing:2px;">${escapeHtml(deliv.dropOtp)}</span>
+            ${deliv.deliveredAt ? ' <span style="color:var(--veg);font-weight:700;">✓ Verified</span>' : ''}
+          </div>
+        </div>
+
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <a href="${buildWaHref(deliv.riderPhone, riderWaMsg)}" target="_blank" rel="noopener" class="btn-primary" style="padding:7px 12px;font-size:0.82rem;">
+            📲 Send Order, Location &amp; Tracking Link to Rider
+          </a>
+          <a href="${buildWaHref(order.customer.phone, custOtpWaMsg)}" target="_blank" rel="noopener" class="btn-secondary" style="padding:7px 12px;font-size:0.82rem;">
+            🔐 Send Drop OTP to Customer
+          </a>
+        </div>
+      </div>
+    `;
+  }
+
+  // ===== RIDERS TAB =====
+  function renderRiders() {
+    const badge = document.getElementById('riderCountBadge');
+    const kpiGrid = document.getElementById('riderKpiGrid');
+    const list = document.getElementById('ridersList');
+    if (badge) badge.textContent = currentRiders.length;
+    if (!list) return;
+
+    const totalCompleted = currentRiders.reduce((s, r) => s + Number(r.completedDeliveries || 0), 0);
+    const totalEarned = currentRiders.reduce((s, r) => s + Number(r.totalEarned || 0), 0);
+    const totalBalanceDue = currentRiders.reduce((s, r) => s + Number(r.balanceDue || 0), 0);
+
+    if (kpiGrid) {
+      kpiGrid.innerHTML = `
+        <div class="card" style="margin-bottom:0;">
+          <div style="font-size:0.78rem;color:var(--text-muted);font-weight:700;">TOTAL RIDERS</div>
+          <div style="font-size:1.5rem;font-weight:900;margin-top:4px;">${currentRiders.length}</div>
+        </div>
+        <div class="card" style="margin-bottom:0;">
+          <div style="font-size:0.78rem;color:var(--text-muted);font-weight:700;">DELIVERIES COMPLETED</div>
+          <div style="font-size:1.5rem;font-weight:900;color:var(--veg);margin-top:4px;">${totalCompleted}</div>
+        </div>
+        <div class="card" style="margin-bottom:0;">
+          <div style="font-size:0.78rem;color:var(--text-muted);font-weight:700;">TOTAL RIDER PAYOUTS</div>
+          <div style="font-size:1.5rem;font-weight:900;margin-top:4px;">${formatMoney(totalEarned)}</div>
+        </div>
+        <div class="card" style="margin-bottom:0;">
+          <div style="font-size:0.78rem;color:var(--text-muted);font-weight:700;">BALANCE TO PAY RIDERS</div>
+          <div style="font-size:1.5rem;font-weight:900;color:var(--primary);margin-top:4px;">${formatMoney(totalBalanceDue)}</div>
+        </div>
+      `;
+    }
+
+    if (currentRiders.length === 0) {
+      list.innerHTML = `<div class="card" style="text-align:center;color:var(--text-muted);padding:32px;">No riders added yet. Add your first delivery rider above!</div>`;
+      return;
+    }
+
+    list.innerHTML = currentRiders
+      .map((r) => {
+        const locHtml =
+          r.lastLocation && r.lastLocation.lat
+            ? `<a href="https://maps.google.com/?q=${r.lastLocation.lat},${r.lastLocation.lng}" target="_blank" rel="noopener" style="color:#0284c7;font-weight:700;">📍 Last GPS Pin (${new Date(r.lastLocation.updatedAt).toLocaleTimeString()}) ↗</a>`
+            : `<span style="color:var(--text-muted);">No live location yet</span>`;
+
+        return `
+          <div class="card">
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:10px;">
+              <div>
+                <h3 style="font-size:1.05rem;font-weight:800;">
+                  🛵 ${escapeHtml(r.name)}
+                  ${r.vehicleNo ? `<span style="font-size:0.78rem;color:var(--text-muted);font-weight:600;">(${escapeHtml(r.vehicleNo)})</span>` : ''}
+                </h3>
+                <div style="font-size:0.86rem;margin-top:2px;">
+                  📞 <a href="tel:${escapeHtml(r.phone)}" style="font-weight:700;">${escapeHtml(r.phone)}</a>
+                  &nbsp;•&nbsp; Rate: <strong>${formatMoney(r.feePerDelivery)}/delivery</strong>
+                  &nbsp;•&nbsp; ${locHtml}
+                </div>
+              </div>
+              <div style="text-align:right;">
+                <div style="font-size:0.8rem;color:var(--text-muted);font-weight:700;">BALANCE TO PAY</div>
+                <div style="font-size:1.3rem;font-weight:900;color:${r.balanceDue > 0 ? 'var(--primary)' : 'var(--veg)'};">
+                  ${formatMoney(r.balanceDue)}
+                </div>
+              </div>
+            </div>
+
+            <div class="customer-detail-grid" style="grid-template-columns:repeat(auto-fit,minmax(130px,1fr));margin-bottom:12px;">
+              <div><strong>✅ Completed:</strong> ${r.completedDeliveries} deliveries</div>
+              <div><strong>💰 Total Earned:</strong> ${formatMoney(r.totalEarned)}</div>
+              <div><strong>✔️ Already Paid:</strong> ${formatMoney(r.totalPaid)}</div>
+            </div>
+
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+              <button type="button" class="btn-primary" style="padding:7px 14px;font-size:0.84rem;" data-settle-rider="${escapeHtml(r.id)}" data-balance="${r.balanceDue}">
+                💸 Mark Paid / Settle
+              </button>
+              <button type="button" class="btn-secondary" style="padding:7px 12px;font-size:0.82rem;" data-toggle-rider="${escapeHtml(r.id)}">
+                ${r.active !== false ? '🟢 Active' : '⏸️ Inactive'}
+              </button>
+              <button type="button" class="btn-danger" data-del-rider="${escapeHtml(r.id)}">Delete</button>
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+
+    list.querySelectorAll('[data-settle-rider]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const riderId = btn.dataset.settleRider;
+        const defaultAmt = Number(btn.dataset.balance || 0);
+        const raw = prompt(`Enter payout amount paid to rider (${currentSettings.currency || '₹'}):`, defaultAmt > 0 ? String(defaultAmt) : '');
+        if (!raw) return;
+        const amount = Number(raw);
+        if (!(amount > 0)) return alert('Please enter a valid amount > 0');
+        try {
+          const res = await api(`/api/riders/${encodeURIComponent(riderId)}/settle`, {
+            method: 'POST',
+            body: JSON.stringify({ amount })
+          });
+          const idx = currentRiders.findIndex((x) => x.id === riderId);
+          if (idx >= 0) currentRiders[idx] = res.rider;
+          renderRiders();
+          showToast(`Settled ${formatMoney(amount)} to rider!`);
+        } catch (err) {
+          alert(err.message);
+        }
+      });
+    });
+
+    list.querySelectorAll('[data-toggle-rider]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const r = currentRiders.find((x) => x.id === btn.dataset.toggleRider);
+        if (!r) return;
+        try {
+          const res = await api(`/api/riders/${encodeURIComponent(r.id)}`, {
+            method: 'PUT',
+            body: JSON.stringify({ active: r.active === false })
+          });
+          const idx = currentRiders.findIndex((x) => x.id === r.id);
+          if (idx >= 0) currentRiders[idx] = res.rider;
+          renderRiders();
+          renderOrders();
+        } catch (err) {
+          alert(err.message);
+        }
+      });
+    });
+
+    list.querySelectorAll('[data-del-rider]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const id = btn.dataset.delRider;
+        if (!confirm('Remove this rider?')) return;
+        try {
+          await api(`/api/riders/${encodeURIComponent(id)}`, { method: 'DELETE' });
+          currentRiders = currentRiders.filter((x) => x.id !== id);
+          renderRiders();
+          renderOrders();
+          showToast('Rider removed');
+        } catch (err) {
+          alert(err.message);
+        }
+      });
+    });
+  }
+
+  document.getElementById('addRiderForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      const payload = {
+        name: document.getElementById('rName').value.trim(),
+        phone: document.getElementById('rPhone').value.trim(),
+        vehicleNo: document.getElementById('rVehicle').value.trim(),
+        feePerDelivery: Number(document.getElementById('rFee').value) || 30
+      };
+      const res = await api('/api/riders', { method: 'POST', body: JSON.stringify(payload) });
+      currentRiders.unshift(res.rider);
+      e.target.reset();
+      document.getElementById('rFee').value = '30';
+      renderRiders();
+      renderOrders();
+      showToast(`Rider ${res.rider.name} added!`);
+    } catch (err) {
+      alert(err.message);
+    }
+  });
+
+  document.getElementById('refreshRidersBtn').addEventListener('click', async () => {
+    try {
+      const res = await api('/api/riders');
+      currentRiders = res.riders || [];
+      renderRiders();
+      showToast('Riders refreshed');
+    } catch (err) {
+      alert(err.message);
+    }
+  });
 
   // Payment QR Modal
   const paymentModal = document.getElementById('paymentModal');

@@ -64,6 +64,7 @@
     <nav class="admin-nav">
       <div class="admin-nav-inner">
         <button class="tab-btn active" data-tab="orders">📦 Live Orders (<span id="orderCountBadge">0</span>)</button>
+        <button class="tab-btn" data-tab="riders">🛵 Riders (<span id="riderCountBadge">0</span>)</button>
         <button class="tab-btn" data-tab="sales">📊 Daily Sales</button>
         <button class="tab-btn" data-tab="customers">👥 Customers (<span id="customerCountBadge">0</span>)</button>
         <button class="tab-btn" data-tab="qr">📱 Menu QR Code</button>
@@ -80,6 +81,43 @@
           <button id="refreshOrdersBtn" class="btn-secondary" type="button">🔄 Refresh Orders</button>
         </div>
         <div id="ordersList"></div>
+      </section>
+
+      <!-- TAB: RIDERS & PAYOUTS -->
+      <section id="tab-riders" class="tab-panel" style="display:none;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;flex-wrap:wrap;gap:10px;">
+          <h2 style="font-size:1.15rem;">🛵 Delivery Riders &amp; Payout Tracker</h2>
+          <button id="refreshRidersBtn" class="btn-secondary" type="button">🔄 Refresh Riders</button>
+        </div>
+
+        <div id="riderKpiGrid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:16px;"></div>
+
+        <div class="card">
+          <h3 style="font-size:1.05rem;margin-bottom:12px;">➕ Add New Rider</h3>
+          <form id="addRiderForm">
+            <div class="grid-2">
+              <div class="form-group">
+                <label>Rider Full Name *</label>
+                <input type="text" id="rName" required placeholder="e.g. Rajesh Kumar" />
+              </div>
+              <div class="form-group">
+                <label>Rider WhatsApp / Mobile No *</label>
+                <input type="tel" id="rPhone" required placeholder="e.g. 9876543210" />
+              </div>
+              <div class="form-group">
+                <label>Vehicle Number (optional)</label>
+                <input type="text" id="rVehicle" placeholder="e.g. RJ14 AB 1234" />
+              </div>
+              <div class="form-group">
+                <label>Payout per Delivery (₹) *</label>
+                <input type="number" id="rFee" required min="0" step="1" value="30" />
+              </div>
+            </div>
+            <button type="submit" class="btn-primary">➕ Add Rider</button>
+          </form>
+        </div>
+
+        <div id="ridersList"></div>
       </section>
 
       <!-- TAB: DAILY SALES -->

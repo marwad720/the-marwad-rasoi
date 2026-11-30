@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <title>Rider Delivery &amp; Live Tracking • THE MARWAD RASOI</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header class="hero" style="padding:18px 16px;">
+    <div class="hero-inner" style="max-width:560px;">
+      <div class="hero-top" style="margin-bottom:6px;">
+        <span id="trackingPill" class="status-pill">📡 Initializing GPS...</span>
+        <span id="orderIdBadge" style="font-weight:800;font-size:0.9rem;"></span>
+      </div>
+      <h1 id="restName" style="font-size:1.35rem;">🛵 Rider Delivery Portal</h1>
+      <p id="riderSub" class="hero-tagline"></p>
+    </div>
+  </header>
+
+  <main class="container" style="max-width:560px;padding-bottom:60px;" id="riderMain">
+    <div class="card" style="text-align:center;padding:36px 16px;color:var(--text-muted);">
+      Loading delivery details...
+    </div>
+  </main>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      const params = new URLSearchParams(location.search);
+      const orderId = params.get('order') || '';
+      const mainEl = document.getElementById('riderMain');
+      const trackingPill = document.getElementById('trackingPill');
+      const orderIdBadge = document.getElementById('orderIdBadge');
+      const restNameEl = document.getElementById('restName');
+      const riderSubEl = document.getElementById('riderSub');
+
+      let watchId = null;
+      let lastSentAt = 0;
+      let currentData = null;
+
+      function showToast(msg) {
+        const t = document.getElementById('toast');
+        t.textContent = msg;
+        t.classList.add('show');
+        clearTimeout(showToast._t);
+        showToast._t = setTimeout(() => t.classList.remove('show'), 2800);
+      }
+
+      function escapeHtml(str) {
+        return String(str || '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      function stopGpsTracking() {
+        if (watchId !== null && navigator.geolocation) {
+          navigator.geolocation.clearWatch(watchId);
+          watchId = null;
+        }
+        trackingPill.innerHTML = '✅ Tracking Closed (Delivered)';
+        trackingPill.style.background = 'rgba(74, 222, 128, 0.25)';
+      }
+
+      function startGpsTracking() {
+        if (!navigator.geolocation) {
+          trackingPill.textContent = '⚠️ GPS not supported';
+          return;
+        }
+        if (watchId !== null) return;
+        trackingPill.innerHTML = '<span class="status-dot"></span> Live GPS Tracking Active';
+
+        watchId = navigator.geolocation.watchPosition(
+          async (pos) => {
+            const now = Date.now();
+            if (now - lastSentAt < 6000) return; // throttle to every ~6s
+            lastSentAt = now;
+            try {
+              const resp = await fetch(`/api/delivery/${encodeURIComponent(orderId)}/location`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ lat: pos.coords.latitude, lng: pos.coords.longitude })
+              });
+              const res = await resp.json();
+              if (res.closed || res.trackingActive === false) {
+                stopGpsTracking();
+              } else {
+                trackingPill.innerHTML = `<span class="status-dot"></span> Live GPS Active (${new Date().toLocaleTimeString()})`;
+              }
+            } catch (_) {}
+          },
+          (err) => {
+            trackingPill.textContent = `⚠️ Allow GPS (${err.message})`;
+          },
+          { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 }
+        );
+      }
+
+      function render() {
+        if (!currentData) return;
+        const { restaurant, order } = currentData;
+        const deliv = order.delivery;
+        const curr = restaurant.currency || '₹';
+
+        restNameEl.textContent = `🛵 ${restaurant.name}`;
+        riderSubEl.textContent = `Rider: ${deliv.riderName} • Payout: ${curr}${deliv.riderFee}`;
+        orderIdBadge.textContent = order.id;
+
+        const mapsHref = order.customer.locationUrl
+          ? order.customer.locationUrl
+          : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(order.customer.address)}`;
+
+        const itemsHtml = order.items
+          .map((i) => `<div style="display:flex;justify-content:space-between;font-size:0.88rem;padding:3px 0;"><span>${escapeHtml(i.name)} × ${i.qty}</span><strong>${curr}${i.price * i.qty}</strong></div>`)
+          .join('');
+
+        let otpSectionHtml = '';
+
+        if (order.status === 'delivered' || deliv.deliveredAt) {
+          stopGpsTracking();
+          otpSectionHtml = `
+            <div class="card" style="background:#f0fdf4;border-color:#86efac;text-align:center;">
+              <div style="font-size:2.6rem;margin-bottom:6px;">🎉</div>
+              <h2 style="color:#166534;margin-bottom:6px;">Order Delivered &amp; Tracking Closed!</h2>
+              <p style="font-size:0.9rem;color:#166534;">
+                Delivered at ${new Date(deliv.deliveredAt).toLocaleString()}<br/>
+                <strong>${curr}${deliv.riderFee}</strong> delivery payout has been credited to your account.
+              </p>
+            </div>
+          `;
+        } else if (!deliv.pickedUpAt) {
+          startGpsTracking();
+          otpSectionHtml = `
+            <div class="card" style="border:2px solid var(--primary);">
+              <h3 style="font-size:1.05rem;margin-bottom:6px;">🔐 Step 1: Restaurant Pickup OTP</h3>
+              <p style="font-size:0.85rem;color:var(--text-muted);margin-bottom:12px;">
+                Ask <strong>${escapeHtml(restaurant.name)}</strong> for the <strong>4-digit Pickup OTP</strong> when collecting the food.
+              </p>
+              <form id="pickupOtpForm" style="display:flex;gap:8px;">
+                <input type="text" id="pickupOtpInput" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" required placeholder="4-digit OTP" style="text-align:center;font-size:1.25rem;font-weight:800;letter-spacing:6px;" />
+                <button type="submit" class="btn-primary" style="white-space:nowrap;">✅ Verify Pickup</button>
+              </form>
+              <p id="pickupErr" style="color:var(--nonveg);font-size:0.84rem;margin-top:8px;"></p>
+            </div>
+          `;
+        } else {
+          startGpsTracking();
+          otpSectionHtml = `
+            <div class="info-note">
+              ✅ <strong>Picked up from restaurant</strong> at ${new Date(deliv.pickedUpAt).toLocaleTimeString()}. Live GPS tracking is ON — head to the customer!
+            </div>
+            <div class="card" style="border:2px solid var(--wa-dark);">
+              <h3 style="font-size:1.05rem;margin-bottom:6px;">🔐 Step 2: Customer Drop OTP</h3>
+              <p style="font-size:0.85rem;color:var(--text-muted);margin-bottom:12px;">
+                Ask the customer <strong>${escapeHtml(order.customer.name)}</strong> for their <strong>4-digit Drop OTP</strong> to complete delivery &amp; close tracking.
+              </p>
+              <form id="dropOtpForm" style="display:flex;gap:8px;">
+                <input type="text" id="dropOtpInput" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" required placeholder="4-digit OTP" style="text-align:center;font-size:1.25rem;font-weight:800;letter-spacing:6px;" />
+                <button type="submit" class="btn-whatsapp" style="width:auto;padding:10px 16px;white-space:nowrap;">🎉 Complete Drop</button>
+              </form>
+              <p id="dropErr" style="color:var(--nonveg);font-size:0.84rem;margin-top:8px;"></p>
+            </div>
+          `;
+        }
+
+        mainEl.innerHTML = `
+          ${otpSectionHtml}
+
+          <div class="card">
+            <h3 style="font-size:1rem;margin-bottom:10px;">👤 Customer Delivery Details</h3>
+            <div style="font-size:0.92rem;display:flex;flex-direction:column;gap:8px;">
+              <div><strong>Name:</strong> ${escapeHtml(order.customer.name)}</div>
+              <div>
+                <strong>Contact No:</strong>
+                <a href="tel:${escapeHtml(order.customer.phone)}" style="font-weight:800;">📞 ${escapeHtml(order.customer.phone)}</a>
+              </div>
+              <div><strong>Address:</strong> ${escapeHtml(order.customer.address)}</div>
+              ${order.customer.notes ? `<div><strong>Notes:</strong> ${escapeHtml(order.customer.notes)}</div>` : ''}
+            </div>
+            <div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap;">
+              <a href="${escapeHtml(mapsHref)}" target="_blank" rel="noopener" class="btn-location" style="flex:1;min-width:160px;">
+                🗺️ Navigate in Google Maps
+              </a>
+              <a href="tel:${escapeHtml(order.customer.phone)}" class="btn-primary" style="display:inline-flex;align-items:center;justify-content:center;gap:6px;">
+                📞 Call Customer
+              </a>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3 style="font-size:1rem;margin-bottom:8px;">📋 Order Items (${curr}${order.total})</h3>
+            ${itemsHtml}
+          </div>
+        `;
+
+        const pickupForm = document.getElementById('pickupOtpForm');
+        if (pickupForm) {
+          pickupForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const otp = document.getElementById('pickupOtpInput').value.trim();
+            const errEl = document.getElementById('pickupErr');
+            errEl.textContent = '';
+            try {
+              const resp = await fetch(`/api/delivery/${encodeURIComponent(orderId)}/verify-pickup`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ otp })
+              });
+              const data = await resp.json();
+              if (!resp.ok) throw new Error(data.error || 'Verification failed');
+              showToast('Pickup verified! Live delivery started.');
+              await loadDelivery();
+            } catch (err) {
+              errEl.textContent = err.message;
+            }
+          });
+        }
+
+        const dropForm = document.getElementById('dropOtpForm');
+        if (dropForm) {
+          dropForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const otp = document.getElementById('dropOtpInput').value.trim();
+            const errEl = document.getElementById('dropErr');
+            errEl.textContent = '';
+            try {
+              const resp = await fetch(`/api/delivery/${encodeURIComponent(orderId)}/verify-drop`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ otp })
+              });
+              const data = await resp.json();
+              if (!resp.ok) throw new Error(data.error || 'Verification failed');
+              showToast('Delivery completed! Tracking closed.');
+              await loadDelivery();
+            } catch (err) {
+              errEl.textContent = err.message;
+            }
+          });
+        }
+      }
+
+      async function loadDelivery() {
+        if (!orderId) {
+          mainEl.innerHTML = `<div class="card" style="text-align:center;color:var(--nonveg);padding:32px;">Missing order ID in link. Please open the link sent by the restaurant on WhatsApp.</div>`;
+          trackingPill.textContent = 'No Order';
+          return;
+        }
+        try {
+          const resp = await fetch(`/api/delivery/${encodeURIComponent(orderId)}`);
+          const data = await resp.json();
+          if (!resp.ok) throw new Error(data.error || 'Delivery not found');
+          currentData = data;
+          render();
+        } catch (err) {
+          mainEl.innerHTML = `<div class="card" style="text-align:center;color:var(--nonveg);padding:32px;">${escapeHtml(err.message)}</div>`;
+          trackingPill.textContent = 'Not Found';
+        }
+      }
+
+      loadDelivery();
+    })();
+  </script>
+</body>
+</html>
