@@ -5,6 +5,8 @@
   let currentSettings = {};
   let currentMenu = [];
   let currentOrders = [];
+  let currentSales = null;
+  let currentCustomers = [];
   let pendingQrDataUrl = null; // tracks uploaded Payment QR in settings
   let activePayQrDataUrl = ''; // tracks current order payment QR for download
 
@@ -106,17 +108,30 @@
     });
   });
 
-  // Load config + orders + network info
+  // Load config + orders + sales + customers + network info
   async function loadAllData() {
-    const [cfg, ordRes, netInfo] = await Promise.all([
+    const [cfg, ordRes, salesRes, custRes, netInfo] = await Promise.all([
       api('/api/config'),
       api('/api/orders'),
+      api('/api/sales').catch(() => ({ sales: null })),
+      api('/api/customers').catch(() => ({ customers: [] })),
       fetch('/api/network-info').then((r) => r.json()).catch(() => ({}))
     ]);
 
     currentSettings = cfg.settings || {};
     currentMenu = cfg.menu || [];
     currentOrders = ordRes.orders || [];
+    currentSales = salesRes.sales || null;
+    currentCustomers = custRes.customers || [];
+
+    const dbBadge = document.getElementById('dbStatusBadge');
+    if (dbBadge && cfg.dbStatus) {
+      if (cfg.dbStatus.mode === 'mongodb') {
+        dbBadge.innerHTML = `<span class="status-dot" style="background:#4ade80;"></span> MongoDB Atlas (${escapeHtml(cfg.dbStatus.dbName)})`;
+      } else {
+        dbBadge.innerHTML = `<span class="status-dot" style="background:#facc15;"></span> Local Storage (Add MONGODB_URI for Atlas)`;
+      }
+    }
 
     document.getElementById('dashRestName').textContent = currentSettings.restaurantName || 'Restaurant';
     document.getElementById('standeeRestName').textContent = currentSettings.restaurantName || 'Restaurant';
@@ -141,6 +156,8 @@
 
     populateSettingsForm();
     renderOrders();
+    renderSales();
+    renderCustomers();
     renderAdminMenu();
     renderMenuQr();
   }
@@ -364,13 +381,200 @@
 
   document.getElementById('refreshOrdersBtn').addEventListener('click', async () => {
     try {
-      const res = await api('/api/orders');
-      currentOrders = res.orders || [];
+      const [ordRes, salesRes, custRes] = await Promise.all([
+        api('/api/orders'),
+        api('/api/sales').catch(() => ({ sales: currentSales })),
+        api('/api/customers').catch(() => ({ customers: currentCustomers }))
+      ]);
+      currentOrders = ordRes.orders || [];
+      currentSales = salesRes.sales || currentSales;
+      currentCustomers = custRes.customers || currentCustomers;
       renderOrders();
+      renderSales();
+      renderCustomers();
       showToast('Orders refreshed');
     } catch (err) {
       alert(err.message);
     }
+  });
+
+  // ===== DAILY SALES =====
+  function downloadCsv(filename, rows) {
+    const csv = rows
+      .map((r) =>
+        r
+          .map((cell) => {
+            const s = String(cell ?? '').replace(/"/g, '""');
+            return /[",\n]/.test(s) ? `"${s}"` : s;
+          })
+          .join(',')
+      )
+      .join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = filename;
+    a.click();
+  }
+
+  function renderSales() {
+    const kpiGrid = document.getElementById('salesKpiGrid');
+    const tbody = document.getElementById('dailySalesTableBody');
+    if (!kpiGrid || !tbody || !currentSales) return;
+
+    const { today, allTime, daily } = currentSales;
+    kpiGrid.innerHTML = `
+      <div class="card" style="margin-bottom:0;">
+        <div style="font-size:0.78rem;color:var(--text-muted);font-weight:700;">TODAY'S SALES (${escapeHtml(today.date)})</div>
+        <div style="font-size:1.55rem;font-weight:900;color:var(--primary);margin-top:4px;">${formatMoney(today.totalSales)}</div>
+        <div style="font-size:0.78rem;color:var(--veg);font-weight:600;">Paid: ${formatMoney(today.paidSales)}</div>
+      </div>
+      <div class="card" style="margin-bottom:0;">
+        <div style="font-size:0.78rem;color:var(--text-muted);font-weight:700;">TODAY'S ORDERS</div>
+        <div style="font-size:1.55rem;font-weight:900;margin-top:4px;">${today.ordersCount}</div>
+        <div style="font-size:0.78rem;color:var(--text-muted);">Paid Orders: ${today.paidOrders}</div>
+      </div>
+      <div class="card" style="margin-bottom:0;">
+        <div style="font-size:0.78rem;color:var(--text-muted);font-weight:700;">ALL-TIME SALES</div>
+        <div style="font-size:1.55rem;font-weight:900;margin-top:4px;">${formatMoney(allTime.totalSales)}</div>
+        <div style="font-size:0.78rem;color:var(--text-muted);">Total Orders: ${allTime.ordersCount}</div>
+      </div>
+      <div class="card" style="margin-bottom:0;">
+        <div style="font-size:0.78rem;color:var(--text-muted);font-weight:700;">SAVED CUSTOMERS</div>
+        <div style="font-size:1.55rem;font-weight:900;margin-top:4px;">${allTime.customersCount}</div>
+        <div style="font-size:0.78rem;color:var(--text-muted);">Unique Mobile Numbers</div>
+      </div>
+    `;
+
+    if (!daily || daily.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="5" style="padding:20px;text-align:center;color:var(--text-muted);">No sales recorded yet.</td></tr>`;
+      return;
+    }
+
+    tbody.innerHTML = daily
+      .map(
+        (d) => `
+      <tr style="border-bottom:1px solid var(--border);">
+        <td style="padding:10px 6px;font-weight:700;">${escapeHtml(d.date)}</td>
+        <td style="padding:10px 6px;">${d.ordersCount}</td>
+        <td style="padding:10px 6px;color:var(--veg);font-weight:700;">${formatMoney(d.paidSales)}</td>
+        <td style="padding:10px 6px;color:#b45309;">${formatMoney(d.pendingSales)}</td>
+        <td style="padding:10px 6px;font-weight:800;">${formatMoney(d.totalSales)}</td>
+      </tr>
+    `
+      )
+      .join('');
+  }
+
+  document.getElementById('refreshSalesBtn').addEventListener('click', async () => {
+    try {
+      const res = await api('/api/sales');
+      currentSales = res.sales;
+      renderSales();
+      showToast('Daily sales refreshed');
+    } catch (err) {
+      alert(err.message);
+    }
+  });
+
+  document.getElementById('exportSalesCsvBtn').addEventListener('click', () => {
+    if (!currentSales || !currentSales.daily.length) return showToast('No sales to export');
+    const rows = [
+      ['Date (IST)', 'Total Orders', 'Paid Orders', 'Paid Sales', 'Pending Payment', 'Total Sales'],
+      ...currentSales.daily.map((d) => [d.date, d.ordersCount, d.paidOrders, d.paidSales, d.pendingSales, d.totalSales])
+    ];
+    downloadCsv('the-marwad-rasoi-daily-sales.csv', rows);
+  });
+
+  // ===== CUSTOMERS DIRECTORY =====
+  function renderCustomers() {
+    const badge = document.getElementById('customerCountBadge');
+    const list = document.getElementById('customersList');
+    if (badge) badge.textContent = currentCustomers.length;
+    if (!list) return;
+
+    const q = (document.getElementById('customerSearchInput')?.value || '').trim().toLowerCase();
+    const filtered = currentCustomers.filter((c) => {
+      if (!q) return true;
+      return (
+        String(c.name || '').toLowerCase().includes(q) ||
+        String(c.phone || '').toLowerCase().includes(q) ||
+        String(c.address || '').toLowerCase().includes(q)
+      );
+    });
+
+    if (filtered.length === 0) {
+      list.innerHTML = `<div class="card" style="text-align:center;color:var(--text-muted);padding:32px;">No customers found.</div>`;
+      return;
+    }
+
+    list.innerHTML = filtered
+      .map((c) => {
+        let waPhone = cleanPhone(c.phone);
+        if (waPhone.length === 10) waPhone = '91' + waPhone;
+        const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+        const waLink = isMobile ? `https://api.whatsapp.com/send?phone=${waPhone}` : `https://web.whatsapp.com/send?phone=${waPhone}`;
+        return `
+          <div class="card">
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:8px;">
+              <div>
+                <h3 style="font-size:1.02rem;font-weight:800;">👤 ${escapeHtml(c.name)}</h3>
+                <div style="font-size:0.86rem;margin-top:2px;">
+                  📞 <a href="tel:${escapeHtml(c.phone)}" style="font-weight:700;">${escapeHtml(c.phone)}</a>
+                  &nbsp;•&nbsp;
+                  <a href="${waLink}" target="_blank" rel="noopener" style="color:var(--wa-dark);font-weight:700;">💬 WhatsApp</a>
+                </div>
+              </div>
+              <div style="text-align:right;">
+                <div style="font-weight:900;color:var(--primary);font-size:1.05rem;">${formatMoney(c.totalSpent)}</div>
+                <div style="font-size:0.78rem;color:var(--text-muted);">${c.orderCount} ${c.orderCount === 1 ? 'order' : 'orders'}</div>
+              </div>
+            </div>
+            <div style="font-size:0.86rem;background:var(--surface-muted);padding:10px 12px;border-radius:10px;">
+              <div><strong>🏠 Address:</strong> ${escapeHtml(c.address)}</div>
+              ${
+                c.locationUrl
+                  ? `<div style="margin-top:4px;"><strong>📍 Location:</strong> <a href="${escapeHtml(c.locationUrl)}" target="_blank" rel="noopener" style="color:#0284c7;font-weight:700;">Open in Google Maps ↗</a></div>`
+                  : ''
+              }
+              <div style="font-size:0.76rem;color:var(--text-muted);margin-top:4px;">
+                Last Order: ${c.lastOrderAt ? new Date(c.lastOrderAt).toLocaleString() : '-'} ${c.lastOrderId ? `(${escapeHtml(c.lastOrderId)})` : ''}
+              </div>
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+  }
+
+  document.getElementById('customerSearchInput').addEventListener('input', renderCustomers);
+
+  document.getElementById('refreshCustomersBtn').addEventListener('click', async () => {
+    try {
+      const res = await api('/api/customers');
+      currentCustomers = res.customers || [];
+      renderCustomers();
+      showToast('Customers refreshed');
+    } catch (err) {
+      alert(err.message);
+    }
+  });
+
+  document.getElementById('exportCustomersCsvBtn').addEventListener('click', () => {
+    if (!currentCustomers.length) return showToast('No customers to export');
+    const rows = [
+      ['Customer Name', 'Mobile No', 'Address', 'Google Maps Location', 'Total Orders', 'Total Spent', 'Last Order Date'],
+      ...currentCustomers.map((c) => [
+        c.name,
+        c.phone,
+        c.address,
+        c.locationUrl || '',
+        c.orderCount || 0,
+        c.totalSpent || 0,
+        c.lastOrderAt ? new Date(c.lastOrderAt).toLocaleString() : ''
+      ])
+    ];
+    downloadCsv('the-marwad-rasoi-customers.csv', rows);
   });
 
   // ===== MENU QR CODE =====
