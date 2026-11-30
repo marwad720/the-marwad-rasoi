@@ -180,13 +180,20 @@
       }, 800);
     }
 
-    // Browser push notification if allowed
+    // Persistent OS/Screen Notification (pops up on screen even when browser is minimized!)
     if ('Notification' in window && Notification.permission === 'granted' && newOrdersList[0]) {
       const o = newOrdersList[0];
       try {
-        new Notification(`🔔 New Order ${o.id} — ${currentSettings.restaurantName || 'Restaurant'}`, {
-          body: `${o.customer.name} (${o.customer.phone}) • ${formatMoney(o.total)}`
+        const notif = new Notification(`🔔 NEW ORDER ${o.id} — ${currentSettings.restaurantName || 'THE MARWAD RASOI'}`, {
+          body: `${o.customer.name} (${o.customer.phone}) • ${formatMoney(o.total)}\nTap to open & accept order!`,
+          requireInteraction: true,
+          renotify: true,
+          tag: 'marwad-new-order'
         });
+        notif.onclick = () => {
+          window.focus();
+          notif.close();
+        };
       } catch (_) {}
     }
   }
@@ -276,6 +283,12 @@
     }
     if ('Notification' in window && Notification.permission === 'default') {
       Notification.requestPermission().catch(() => {});
+    }
+    if ('wakeLock' in navigator) {
+      navigator.wakeLock.request('screen').catch(() => {});
+    }
+    if (window.AndroidBridge && typeof window.AndroidBridge.setAdminPin === 'function') {
+      try { window.AndroidBridge.setAdminPin(adminPin); } catch (_) {}
     }
     pollInterval = setInterval(pollOrdersNow, 5000);
   }

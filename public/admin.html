@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#d9480f" />
   <link rel="manifest" href="./manifest-admin.json" />
+  <link rel="icon" type="image/svg+xml" href="./logo.svg" />
   <title>Owner Dashboard • THE MARWAD RASOI</title>
   <link rel="stylesheet" href="/styles.css" />
 </head>
@@ -12,8 +13,8 @@
   <!-- Login Screen -->
   <div id="loginScreen" style="min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px;">
     <div class="card" style="max-width:380px;width:100%;text-align:center;">
-      <div style="font-size:2.4rem;margin-bottom:8px;">🔐</div>
-      <h1 style="font-size:1.4rem;margin-bottom:4px;">Restaurant Owner Panel</h1>
+      <img src="./logo.svg" alt="THE MARWAD RASOI Logo" style="width:82px;height:82px;border-radius:50%;margin:0 auto 12px;display:block;box-shadow:0 6px 20px rgba(28,22,18,0.22);" />
+      <h1 style="font-family:'Playfair Display',Georgia,serif;font-size:1.5rem;margin-bottom:4px;">THE MARWAD RASOI</h1>
       <p style="color:var(--text-muted);font-size:0.88rem;margin-bottom:18px;">
         Enter your Admin PIN to manage orders, menu &amp; QR codes. (Default: <strong>1234</strong>)
       </p>
@@ -35,7 +36,10 @@
     <header class="hero" style="padding:16px;">
       <div class="hero-inner" style="max-width:980px;">
         <div class="hero-top" style="margin-bottom:4px;">
-          <h1 style="font-size:1.35rem;">🍽️ Owner Dashboard — <span id="dashRestName">Restaurant</span></h1>
+          <div style="display:flex;align-items:center;gap:10px;">
+            <img src="./logo.svg" alt="Logo" style="width:42px;height:42px;border-radius:50%;flex-shrink:0;box-shadow:0 2px 10px rgba(0,0,0,0.35);" />
+            <h1 style="font-size:1.35rem;">Owner Dashboard — <span id="dashRestName">THE MARWAD RASOI</span></h1>
+          </div>
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
             <span id="dbStatusBadge" class="status-pill" style="font-size:0.74rem;">DB: Checking...</span>
             <button id="soundToggleBtn" class="admin-link" type="button" title="Toggle loud new-order alarm">🔊 Alarm: ON</button>
