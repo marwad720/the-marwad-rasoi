@@ -1,0 +1,11 @@
+{
+  "name": "THE MARWAD RASOI — Partner",
+  "short_name": "Marwad Rasoi",
+  "description": "Restaurant Owner App for Live Orders, Swiggy/Zomato Alarm, Riders, Daily Sales & Expenses",
+  "start_url": "/admin",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#1c1917",
+  "theme_color": "#d9480f",
+  "orientation": "portrait"
+}

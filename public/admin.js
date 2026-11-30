@@ -8,6 +8,8 @@
   let currentSales = null;
   let currentCustomers = [];
   let currentRiders = [];
+  let currentExpenses = [];
+  let currentExpenseSummary = null;
   let pendingQrDataUrl = null; // tracks uploaded Payment QR in settings
   let activePayQrDataUrl = ''; // tracks current order payment QR for download
 
@@ -427,14 +429,15 @@
     });
   });
 
-  // Load config + orders + sales + customers + riders + network info
+  // Load config + orders + sales + customers + riders + expenses + network info
   async function loadAllData() {
-    const [cfg, ordRes, salesRes, custRes, ridersRes, netInfo] = await Promise.all([
+    const [cfg, ordRes, salesRes, custRes, ridersRes, expRes, netInfo] = await Promise.all([
       api('/api/config'),
       api('/api/orders'),
       api('/api/sales').catch(() => ({ sales: null })),
       api('/api/customers').catch(() => ({ customers: [] })),
       api('/api/riders').catch(() => ({ riders: [] })),
+      api('/api/expenses').catch(() => ({ expenses: [], summary: null })),
       fetch('/api/network-info').then((r) => r.json()).catch(() => ({}))
     ]);
 
@@ -444,6 +447,13 @@
     currentSales = salesRes.sales || null;
     currentCustomers = custRes.customers || [];
     currentRiders = ridersRes.riders || [];
+    currentExpenses = expRes.expenses || [];
+    currentExpenseSummary = expRes.summary || null;
+
+    const eDateInput = document.getElementById('eDate');
+    if (eDateInput && !eDateInput.value) {
+      eDateInput.value = (currentExpenseSummary && currentExpenseSummary.todayKey) || new Date().toISOString().slice(0, 10);
+    }
 
     const dbBadge = document.getElementById('dbStatusBadge');
     if (dbBadge && cfg.dbStatus) {
@@ -479,6 +489,7 @@
     renderOrders();
     renderRiders();
     renderSales();
+    renderExpenses();
     renderCustomers();
     renderAdminMenu();
     renderMenuQr();
@@ -1131,6 +1142,161 @@
       ...currentSales.daily.map((d) => [d.date, d.ordersCount, d.paidOrders, d.paidSales, d.pendingSales, d.totalSales])
     ];
     downloadCsv('the-marwad-rasoi-daily-sales.csv', rows);
+  });
+
+  // ===== DAILY EXPENSES =====
+  async function reloadExpenses() {
+    const res = await api(`/api/expenses?_t=${Date.now()}`, { cache: 'no-store' });
+    currentExpenses = res.expenses || [];
+    currentExpenseSummary = res.summary || null;
+    renderExpenses();
+  }
+
+  function renderExpenses() {
+    const kpiGrid = document.getElementById('expenseKpiGrid');
+    const pillsEl = document.getElementById('expenseCategoryPills');
+    const listEl = document.getElementById('expensesList');
+    if (!kpiGrid || !listEl) return;
+
+    const sum = currentExpenseSummary || { todayKey: '', todayTotal: 0, monthTotal: 0, allTimeTotal: 0, byCategory: {} };
+    const todaySales = (currentSales && currentSales.today && Number(currentSales.today.totalSales || 0)) || 0;
+    const todayNet = todaySales - Number(sum.todayTotal || 0);
+
+    kpiGrid.innerHTML = `
+      <div class="card" style="margin-bottom:0;">
+        <div style="font-size:0.78rem;color:var(--text-muted);font-weight:700;">TODAY'S EXPENSES</div>
+        <div style="font-size:1.5rem;font-weight:900;color:var(--nonveg);margin-top:4px;">${formatMoney(sum.todayTotal)}</div>
+        <div style="font-size:0.76rem;color:var(--text-muted);">${escapeHtml(sum.todayKey)}</div>
+      </div>
+      <div class="card" style="margin-bottom:0;">
+        <div style="font-size:0.78rem;color:var(--text-muted);font-weight:700;">TODAY'S NET (SALES − EXP)</div>
+        <div style="font-size:1.5rem;font-weight:900;color:${todayNet >= 0 ? 'var(--veg)' : 'var(--nonveg)'};margin-top:4px;">${todayNet < 0 ? '-' : ''}${formatMoney(Math.abs(todayNet))}</div>
+        <div style="font-size:0.76rem;color:var(--text-muted);">Sales: ${formatMoney(todaySales)}</div>
+      </div>
+      <div class="card" style="margin-bottom:0;">
+        <div style="font-size:0.78rem;color:var(--text-muted);font-weight:700;">THIS MONTH EXPENSES</div>
+        <div style="font-size:1.5rem;font-weight:900;margin-top:4px;">${formatMoney(sum.monthTotal)}</div>
+      </div>
+      <div class="card" style="margin-bottom:0;">
+        <div style="font-size:0.78rem;color:var(--text-muted);font-weight:700;">ALL-TIME EXPENSES</div>
+        <div style="font-size:1.5rem;font-weight:900;margin-top:4px;">${formatMoney(sum.allTimeTotal)}</div>
+      </div>
+    `;
+
+    if (pillsEl) {
+      const entries = Object.entries(sum.byCategory || {}).sort((a, b) => b[1] - a[1]);
+      pillsEl.innerHTML = entries.length
+        ? entries
+            .map(
+              ([cat, amt]) =>
+                `<span style="background:var(--surface-muted);border:1px solid var(--border);border-radius:999px;padding:5px 12px;font-size:0.82rem;font-weight:700;">
+                  ${escapeHtml(cat)}: <span style="color:var(--primary);">${formatMoney(amt)}</span>
+                </span>`
+            )
+            .join('')
+        : '<span style="font-size:0.84rem;color:var(--text-muted);">No category totals yet.</span>';
+    }
+
+    const filterCat = document.getElementById('expenseFilterCat')?.value || 'All';
+    const filterDate = document.getElementById('expenseFilterDate')?.value || '';
+
+    const filtered = currentExpenses.filter((e) => {
+      if (filterCat !== 'All' && e.category !== filterCat) return false;
+      if (filterDate && e.date !== filterDate) return false;
+      return true;
+    });
+
+    if (filtered.length === 0) {
+      listEl.innerHTML = `<p style="text-align:center;color:var(--text-muted);padding:24px 0;">No expenses recorded for this filter.</p>`;
+      return;
+    }
+
+    listEl.innerHTML = filtered
+      .map(
+        (e) => `
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--border);flex-wrap:wrap;">
+        <div style="flex:1;min-width:190px;">
+          <div style="font-weight:700;font-size:0.95rem;">
+            ${escapeHtml(e.title)}
+            <span style="font-size:0.75rem;background:var(--primary-soft);color:var(--primary);padding:2px 8px;border-radius:999px;margin-left:6px;font-weight:700;">
+              ${escapeHtml(e.category)}
+            </span>
+          </div>
+          <div style="font-size:0.8rem;color:var(--text-muted);margin-top:2px;">
+            📅 ${escapeHtml(e.date)} &nbsp;•&nbsp; ${escapeHtml(e.paymentMode || 'Cash')}
+            ${e.notes ? `&nbsp;•&nbsp; ${escapeHtml(e.notes)}` : ''}
+          </div>
+        </div>
+        <div style="display:flex;align-items:center;gap:10px;">
+          <strong style="font-size:1.05rem;color:var(--nonveg);">−${formatMoney(e.amount)}</strong>
+          <button type="button" class="btn-danger" data-del-exp="${escapeHtml(e.id)}">Delete</button>
+        </div>
+      </div>
+    `
+      )
+      .join('');
+
+    listEl.querySelectorAll('[data-del-exp]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const id = btn.dataset.delExp;
+        if (!confirm('Delete this expense record?')) return;
+        try {
+          await api(`/api/expenses/${encodeURIComponent(id)}`, { method: 'DELETE' });
+          await reloadExpenses();
+          showToast('Expense deleted');
+        } catch (err) {
+          alert(err.message);
+        }
+      });
+    });
+  }
+
+  document.getElementById('addExpenseForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      const payload = {
+        date: document.getElementById('eDate').value,
+        category: document.getElementById('eCategory').value,
+        title: document.getElementById('eTitle').value.trim(),
+        amount: Number(document.getElementById('eAmount').value),
+        paymentMode: document.getElementById('eMode').value,
+        notes: document.getElementById('eNotes').value.trim()
+      };
+      await api('/api/expenses', { method: 'POST', body: JSON.stringify(payload) });
+      document.getElementById('eTitle').value = '';
+      document.getElementById('eAmount').value = '';
+      document.getElementById('eNotes').value = '';
+      await reloadExpenses();
+      showToast('Expense saved!');
+    } catch (err) {
+      alert(err.message);
+    }
+  });
+
+  document.getElementById('expenseFilterCat').addEventListener('change', renderExpenses);
+  document.getElementById('expenseFilterDate').addEventListener('change', renderExpenses);
+  document.getElementById('clearExpFilterBtn').addEventListener('click', () => {
+    document.getElementById('expenseFilterCat').value = 'All';
+    document.getElementById('expenseFilterDate').value = '';
+    renderExpenses();
+  });
+
+  document.getElementById('refreshExpensesBtn').addEventListener('click', async () => {
+    try {
+      await reloadExpenses();
+      showToast('Expenses refreshed');
+    } catch (err) {
+      alert(err.message);
+    }
+  });
+
+  document.getElementById('exportExpensesCsvBtn').addEventListener('click', () => {
+    if (!currentExpenses.length) return showToast('No expenses to export');
+    const rows = [
+      ['Date', 'Category', 'Description', 'Amount', 'Payment Mode', 'Notes'],
+      ...currentExpenses.map((e) => [e.date, e.category, e.title, e.amount, e.paymentMode || 'Cash', e.notes || ''])
+    ];
+    downloadCsv('the-marwad-rasoi-expenses.csv', rows);
   });
 
   // ===== CUSTOMERS DIRECTORY =====
