@@ -2,214 +2,10 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
+const db = require('./db');
 
 const PORT = process.env.PORT || 3000;
-const DATA_DIR = path.join(__dirname, 'data');
-const STORE_FILE = path.join(DATA_DIR, 'store.json');
 const PUBLIC_DIR = path.join(__dirname, 'public');
-
-const DEFAULT_STORE = {
-  settings: {
-    restaurantName: 'THE MARWAD RASOI',
-    tagline: 'Authentic Flavors • Freshly Cooked • Order via WhatsApp',
-    whatsappNumber: '919782221797',
-    currency: '₹',
-    upiId: 'vijay.singh725@ybl',
-    paymentQrDataUrl: '',
-    restaurantAddress: 'Maharana pratap road near rangoli garden',
-    openHours: '11:00 AM – 11:00 PM',
-    adminPin: '1234',
-    deliveryFee: 30,
-    freeDeliveryAbove: 499,
-    publicMenuUrl: ''
-  },
-  menu: [
-    {
-      id: 'item-1',
-      name: 'Paneer Tikka Platter',
-      category: 'Starters',
-      price: 249,
-      isVeg: true,
-      description: 'Char-grilled cottage cheese cubes marinated in spiced yogurt & herbs, served with mint chutney.',
-      emoji: '🧀',
-      imageUrl: '',
-      available: true,
-      bestseller: true
-    },
-    {
-      id: 'item-2',
-      name: 'Crispy Corn Salt & Pepper',
-      category: 'Starters',
-      price: 179,
-      isVeg: true,
-      description: 'Golden fried sweet corn kernels tossed with bell peppers, crushed pepper, and spring onions.',
-      emoji: '🌽',
-      imageUrl: '',
-      available: true,
-      bestseller: false
-    },
-    {
-      id: 'item-3',
-      name: 'Tandoori Chicken (Half)',
-      category: 'Starters',
-      price: 320,
-      isVeg: false,
-      description: 'Smoky clay-oven roasted chicken marinated overnight in traditional Kashmiri spices.',
-      emoji: '🍗',
-      imageUrl: '',
-      available: true,
-      bestseller: true
-    },
-    {
-      id: 'item-4',
-      name: 'Butter Paneer Masala',
-      category: 'Main Course',
-      price: 289,
-      isVeg: true,
-      description: 'Soft paneer simmered in rich, velvety tomato-cashew gravy finished with butter & kasuri methi.',
-      emoji: '🍛',
-      imageUrl: '',
-      available: true,
-      bestseller: true
-    },
-    {
-      id: 'item-5',
-      name: 'Dal Makhani',
-      category: 'Main Course',
-      price: 239,
-      isVeg: true,
-      description: 'Slow-cooked black lentils simmered overnight with cream, butter, and aromatic spices.',
-      emoji: '🍲',
-      imageUrl: '',
-      available: true,
-      bestseller: false
-    },
-    {
-      id: 'item-6',
-      name: 'Chicken Dum Biryani',
-      category: 'Main Course',
-      price: 349,
-      isVeg: false,
-      description: 'Fragrant long-grain basmati rice layered with spiced chicken, saffron, and caramelized onions. Served with raita.',
-      emoji: '🍚',
-      imageUrl: '',
-      available: true,
-      bestseller: true
-    },
-    {
-      id: 'item-7',
-      name: 'Garlic Butter Naan',
-      category: 'Breads & Rice',
-      price: 65,
-      isVeg: true,
-      description: 'Soft tandoor-baked flatbread topped with roasted garlic, fresh coriander, and melted butter.',
-      emoji: '🫓',
-      imageUrl: '',
-      available: true,
-      bestseller: false
-    },
-    {
-      id: 'item-8',
-      name: 'Jeera Basmati Rice',
-      category: 'Breads & Rice',
-      price: 149,
-      isVeg: true,
-      description: 'Fluffy steamed basmati rice tempered with roasted cumin seeds and pure ghee.',
-      emoji: '🍚',
-      imageUrl: '',
-      available: true,
-      bestseller: false
-    },
-    {
-      id: 'item-9',
-      name: 'Mango Lassi',
-      category: 'Beverages',
-      price: 119,
-      isVeg: true,
-      description: 'Thick, chilled Alphonso mango yogurt smoothie topped with crushed pistachios.',
-      emoji: '🥭',
-      imageUrl: '',
-      available: true,
-      bestseller: true
-    },
-    {
-      id: 'item-10',
-      name: 'Fresh Lime Soda',
-      category: 'Beverages',
-      price: 79,
-      isVeg: true,
-      description: 'Refreshing sparkling lime cooler with a pinch of rock salt and mint.',
-      emoji: '🍋',
-      imageUrl: '',
-      available: true,
-      bestseller: false
-    },
-    {
-      id: 'item-11',
-      name: 'Hot Gulab Jamun (2 pcs)',
-      category: 'Desserts',
-      price: 99,
-      isVeg: true,
-      description: 'Melt-in-mouth khoya dumplings soaked in warm cardamom-rose sugar syrup.',
-      emoji: '🍮',
-      imageUrl: '',
-      available: true,
-      bestseller: false
-    }
-  ],
-  orders: [],
-  orderCounter: 1001
-};
-
-const STATIC_MENU_FILE = path.join(PUBLIC_DIR, 'menu-data.json');
-
-function syncStaticMenuSnapshot(data) {
-  try {
-    const { adminPin, ...publicSettings } = data.settings || {};
-    const snapshot = {
-      settings: publicSettings,
-      menu: data.menu || []
-    };
-    fs.writeFileSync(STATIC_MENU_FILE, JSON.stringify(snapshot, null, 2), 'utf8');
-  } catch (err) {
-    console.error('Failed to sync public/menu-data.json:', err);
-  }
-}
-
-function ensureStore() {
-  if (!fs.existsSync(DATA_DIR)) {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
-  }
-  if (!fs.existsSync(STORE_FILE)) {
-    fs.writeFileSync(STORE_FILE, JSON.stringify(DEFAULT_STORE, null, 2), 'utf8');
-  }
-  if (!fs.existsSync(STATIC_MENU_FILE)) {
-    try {
-      const current = JSON.parse(fs.readFileSync(STORE_FILE, 'utf8'));
-      syncStaticMenuSnapshot(current);
-    } catch (_) {
-      syncStaticMenuSnapshot(DEFAULT_STORE);
-    }
-  }
-}
-
-function readStore() {
-  ensureStore();
-  try {
-    const raw = fs.readFileSync(STORE_FILE, 'utf8');
-    return JSON.parse(raw);
-  } catch (err) {
-    console.error('Failed to read store.json, resetting:', err);
-    fs.writeFileSync(STORE_FILE, JSON.stringify(DEFAULT_STORE, null, 2), 'utf8');
-    return JSON.parse(JSON.stringify(DEFAULT_STORE));
-  }
-}
-
-function writeStore(data) {
-  ensureStore();
-  fs.writeFileSync(STORE_FILE, JSON.stringify(data, null, 2), 'utf8');
-  syncStaticMenuSnapshot(data);
-}
 
 function getLocalIPv4s() {
   const nets = os.networkInterfaces();
@@ -258,9 +54,10 @@ function parseBody(req, maxBytes = 6 * 1024 * 1024) {
   });
 }
 
-function verifyAdmin(req, store) {
+async function verifyAdmin(req) {
   const pin = req.headers['x-admin-pin'] || '';
-  return String(pin) === String(store.settings.adminPin || '1234');
+  const settings = await db.getSettings();
+  return String(pin) === String(settings.adminPin || '1234');
 }
 
 const MIME_TYPES = {
@@ -302,18 +99,25 @@ const server = http.createServer(async (req, res) => {
   const method = req.method.toUpperCase();
 
   try {
-    // Health check endpoint for uptime monitors / Render
+    // Health check endpoint
     if (pathname === '/health' && method === 'GET') {
-      return sendJson(res, 200, { status: 'ok', uptime: Math.floor(process.uptime()) });
+      const dbStatus = db.getDbStatus();
+      return sendJson(res, 200, {
+        status: 'ok',
+        uptime: Math.floor(process.uptime()),
+        db: dbStatus.mode,
+        dbName: dbStatus.dbName
+      });
     }
 
     // Public API: get menu & public restaurant settings
     if (pathname === '/api/config' && method === 'GET') {
-      const store = readStore();
-      const { adminPin, ...publicSettings } = store.settings;
+      const [settings, menu] = await Promise.all([db.getSettings(), db.getMenu()]);
+      const { adminPin, ...publicSettings } = settings;
       return sendJson(res, 200, {
         settings: publicSettings,
-        menu: store.menu
+        menu,
+        dbStatus: db.getDbStatus()
       });
     }
 
@@ -330,17 +134,16 @@ const server = http.createServer(async (req, res) => {
     // Verify Admin PIN
     if (pathname === '/api/admin/login' && method === 'POST') {
       const body = await parseBody(req);
-      const store = readStore();
-      if (String(body.pin || '') === String(store.settings.adminPin || '1234')) {
-        return sendJson(res, 200, { ok: true });
+      const settings = await db.getSettings();
+      if (String(body.pin || '') === String(settings.adminPin || '1234')) {
+        return sendJson(res, 200, { ok: true, dbStatus: db.getDbStatus() });
       }
       return sendJson(res, 401, { error: 'Invalid Admin PIN' });
     }
 
     // Admin: Update settings
     if (pathname === '/api/settings' && method === 'PUT') {
-      const store = readStore();
-      if (!verifyAdmin(req, store)) return sendJson(res, 401, { error: 'Unauthorized' });
+      if (!(await verifyAdmin(req))) return sendJson(res, 401, { error: 'Unauthorized' });
       const body = await parseBody(req);
       const allowed = [
         'restaurantName',
@@ -355,23 +158,21 @@ const server = http.createServer(async (req, res) => {
         'freeDeliveryAbove',
         'publicMenuUrl'
       ];
+      const patch = {};
       for (const key of allowed) {
-        if (body[key] !== undefined) {
-          store.settings[key] = body[key];
-        }
+        if (body[key] !== undefined) patch[key] = body[key];
       }
       if (body.newAdminPin && String(body.newAdminPin).trim().length >= 4) {
-        store.settings.adminPin = String(body.newAdminPin).trim();
+        patch.adminPin = String(body.newAdminPin).trim();
       }
-      writeStore(store);
-      const { adminPin, ...publicSettings } = store.settings;
+      const updated = await db.updateSettings(patch);
+      const { adminPin, ...publicSettings } = updated;
       return sendJson(res, 200, { settings: publicSettings });
     }
 
     // Admin: Add menu item
     if (pathname === '/api/menu' && method === 'POST') {
-      const store = readStore();
-      if (!verifyAdmin(req, store)) return sendJson(res, 401, { error: 'Unauthorized' });
+      if (!(await verifyAdmin(req))) return sendJson(res, 401, { error: 'Unauthorized' });
       const body = await parseBody(req);
       if (!body.name || body.price === undefined) {
         return sendJson(res, 400, { error: 'Name and price are required' });
@@ -388,110 +189,74 @@ const server = http.createServer(async (req, res) => {
         available: body.available !== false,
         bestseller: Boolean(body.bestseller)
       };
-      store.menu.push(newItem);
-      writeStore(store);
-      return sendJson(res, 201, { item: newItem });
+      const saved = await db.addMenuItem(newItem);
+      return sendJson(res, 201, { item: saved });
     }
 
     // Admin: Update or delete menu item
     const menuMatch = pathname.match(/^\/api\/menu\/([^/]+)$/);
     if (menuMatch) {
       const itemId = decodeURIComponent(menuMatch[1]);
-      const store = readStore();
-      if (!verifyAdmin(req, store)) return sendJson(res, 401, { error: 'Unauthorized' });
-      const idx = store.menu.findIndex((m) => m.id === itemId);
-      if (idx === -1) return sendJson(res, 404, { error: 'Item not found' });
+      if (!(await verifyAdmin(req))) return sendJson(res, 401, { error: 'Unauthorized' });
 
       if (method === 'PUT') {
         const body = await parseBody(req);
-        store.menu[idx] = {
-          ...store.menu[idx],
-          ...body,
-          id: itemId,
-          price: body.price !== undefined ? Number(body.price) : store.menu[idx].price
-        };
-        writeStore(store);
-        return sendJson(res, 200, { item: store.menu[idx] });
+        const patch = { ...body };
+        if (patch.price !== undefined) patch.price = Number(patch.price);
+        const updated = await db.updateMenuItem(itemId, patch);
+        if (!updated) return sendJson(res, 404, { error: 'Item not found' });
+        return sendJson(res, 200, { item: updated });
       }
       if (method === 'DELETE') {
-        store.menu.splice(idx, 1);
-        writeStore(store);
+        const deleted = await db.deleteMenuItem(itemId);
+        if (!deleted) return sendJson(res, 404, { error: 'Item not found' });
         return sendJson(res, 200, { deleted: true });
       }
     }
 
-    // Public: Place order (records order & returns Order ID before opening WhatsApp)
+    // Public: Place order (records order + customer in DB)
     if (pathname === '/api/orders' && method === 'POST') {
       const body = await parseBody(req);
-      const store = readStore();
       if (!Array.isArray(body.items) || body.items.length === 0) {
         return sendJson(res, 400, { error: 'Order must contain at least one item' });
       }
       if (!body.customer || !body.customer.name || !body.customer.phone || !body.customer.address) {
         return sendJson(res, 400, { error: 'Customer name, contact number, and address are required' });
       }
-
-      const orderNum = store.orderCounter || 1001;
-      store.orderCounter = orderNum + 1;
-      const orderId = `ORD-${orderNum}`;
-
-      const subtotal = body.items.reduce((sum, i) => sum + Number(i.price) * Number(i.qty), 0);
-      const deliveryFee =
-        store.settings.freeDeliveryAbove > 0 && subtotal >= store.settings.freeDeliveryAbove
-          ? 0
-          : Number(store.settings.deliveryFee || 0);
-      const total = subtotal + deliveryFee;
-
-      const order = {
-        id: orderId,
-        createdAt: new Date().toISOString(),
-        status: 'pending_payment',
-        items: body.items.map((i) => ({
-          id: i.id,
-          name: String(i.name),
-          price: Number(i.price),
-          qty: Number(i.qty)
-        })),
-        subtotal,
-        deliveryFee,
-        total,
-        customer: {
-          name: String(body.customer.name).trim(),
-          phone: String(body.customer.phone).trim(),
-          address: String(body.customer.address).trim(),
-          locationUrl: String(body.customer.locationUrl || '').trim(),
-          lat: body.customer.lat ?? null,
-          lng: body.customer.lng ?? null,
-          notes: String(body.customer.notes || '').trim()
-        }
-      };
-
-      store.orders.unshift(order);
-      // Keep latest 500 orders
-      if (store.orders.length > 500) store.orders = store.orders.slice(0, 500);
-      writeStore(store);
+      const order = await db.createOrder({ items: body.items, customer: body.customer });
       return sendJson(res, 201, { order });
     }
 
     // Admin: Get all orders
     if (pathname === '/api/orders' && method === 'GET') {
-      const store = readStore();
-      if (!verifyAdmin(req, store)) return sendJson(res, 401, { error: 'Unauthorized' });
-      return sendJson(res, 200, { orders: store.orders });
+      if (!(await verifyAdmin(req))) return sendJson(res, 401, { error: 'Unauthorized' });
+      const orders = await db.getOrders();
+      return sendJson(res, 200, { orders });
     }
 
     // Admin: Update order status
     const orderMatch = pathname.match(/^\/api\/orders\/([^/]+)$/);
     if (orderMatch && method === 'PATCH') {
       const orderId = decodeURIComponent(orderMatch[1]);
-      const store = readStore();
-      if (!verifyAdmin(req, store)) return sendJson(res, 401, { error: 'Unauthorized' });
-      const order = store.orders.find((o) => o.id === orderId);
-      if (!order) return sendJson(res, 404, { error: 'Order not found' });
+      if (!(await verifyAdmin(req))) return sendJson(res, 401, { error: 'Unauthorized' });
       const body = await parseBody(req);
-      if (body.status) order.status = String(body.status);
-      writeStore(store);
-      return sendJson(res, 200, { order });
+      const updated = await db.updateOrderStatus(orderId, body.status);
+      if (!updated) return sendJson(res, 404, { error: 'Order not found' });
+      return sendJson(res, 200, { order: updated });
+    }
+
+    // Admin: Daily Sales Report
+    if (pathname === '/api/sales' && method === 'GET') {
+      if (!(await verifyAdmin(req))) return sendJson(res, 401, { error: 'Unauthorized' });
+      const sales = await db.getDailySales();
+      return sendJson(res, 200, { sales, dbStatus: db.getDbStatus() });
+    }
+
+    // Admin: Customers Directory (name, mobile no, address, location, orders, total spent)
+    if (pathname === '/api/customers' && method === 'GET') {
+      if (!(await verifyAdmin(req))) return sendJson(res, 401, { error: 'Unauthorized' });
+      const customers = await db.getCustomers();
+      return sendJson(res, 200, { customers, dbStatus: db.getDbStatus() });
     }
 
     // Static routes
@@ -508,27 +273,31 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-ensureStore();
-server.listen(PORT, '0.0.0.0', () => {
-  const ips = getLocalIPv4s();
-  console.log(`\n🍽️  WhatsApp QR Menu App is running!`);
-  console.log(`   Customer Menu : http://localhost:${PORT}`);
-  console.log(`   Owner Admin   : http://localhost:${PORT}/admin  (Default PIN: 1234)`);
-  if (ips.length > 0) {
-    console.log(`   Phone/Wi-Fi   : http://${ips[0]}:${PORT}`);
-  }
-  console.log('');
+(async () => {
+  await db.initDb();
+  server.listen(PORT, '0.0.0.0', () => {
+    const ips = getLocalIPv4s();
+    const st = db.getDbStatus();
+    console.log(`\n🍽️  WhatsApp QR Menu App is running!`);
+    console.log(`   Database      : ${st.mode === 'mongodb' ? `MongoDB Atlas (${st.dbName})` : 'Local JSON File'}`);
+    console.log(`   Customer Menu : http://localhost:${PORT}`);
+    console.log(`   Owner Admin   : http://localhost:${PORT}/admin  (Default PIN: 1234)`);
+    if (ips.length > 0) {
+      console.log(`   Phone/Wi-Fi   : http://${ips[0]}:${PORT}`);
+    }
+    console.log('');
 
-  // Keep-alive health ping on Render (uses Render's built-in RENDER_EXTERNAL_URL)
-  const keepAliveUrl = process.env.KEEP_ALIVE_URL || process.env.RENDER_EXTERNAL_URL;
-  if (keepAliveUrl) {
-    const healthEndpoint = keepAliveUrl.replace(/\/+$/, '') + '/health';
-    const intervalMs = 10 * 60 * 1000; // every 10 minutes
-    console.log(`   Keep-Alive    : Pinging ${healthEndpoint} every 10 minutes`);
-    setInterval(() => {
-      fetch(healthEndpoint)
-        .then((r) => console.log(`[keep-alive] ${new Date().toISOString()} -> HTTP ${r.status}`))
-        .catch((err) => console.warn(`[keep-alive] ping failed: ${err.message}`));
-    }, intervalMs);
-  }
-});
+    // Keep-alive health ping on Render (uses Render's built-in RENDER_EXTERNAL_URL)
+    const keepAliveUrl = process.env.KEEP_ALIVE_URL || process.env.RENDER_EXTERNAL_URL;
+    if (keepAliveUrl) {
+      const healthEndpoint = keepAliveUrl.replace(/\/+$/, '') + '/health';
+      const intervalMs = 10 * 60 * 1000;
+      console.log(`   Keep-Alive    : Pinging ${healthEndpoint} every 10 minutes`);
+      setInterval(() => {
+        fetch(healthEndpoint)
+          .then((r) => console.log(`[keep-alive] ${new Date().toISOString()} -> HTTP ${r.status}`))
+          .catch((err) => console.warn(`[keep-alive] ping failed: ${err.message}`));
+      }, intervalMs);
+    }
+  });
+})();

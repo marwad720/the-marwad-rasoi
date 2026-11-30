@@ -1,10 +1,13 @@
 {
   "name": "whatsapp-qr-menu",
-  "version": "1.0.0",
-  "description": "Restaurant QR Digital Menu with WhatsApp Ordering, Customer GPS Location & Payment QR Confirmation",
+  "version": "1.1.0",
+  "description": "Restaurant QR Digital Menu with WhatsApp Ordering, MongoDB Atlas Daily Sales & Customer Database",
   "main": "server.js",
   "scripts": {
     "start": "node server.js"
+  },
+  "dependencies": {
+    "mongodb": "^6.12.0"
   },
   "engines": {
     "node": ">=18.0.0"
