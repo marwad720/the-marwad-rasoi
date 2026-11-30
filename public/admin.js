@@ -213,40 +213,75 @@
     if (overlay) overlay.style.display = 'none';
   }
 
+  let isPolling = false;
+  let lastOrdersSignature = '';
+
+  async function pollOrdersNow() {
+    if (!adminPin || isPolling) return;
+    isPolling = true;
+    const syncEl = document.getElementById('liveSyncStatus');
+    try {
+      const res = await api(`/api/orders?_t=${Date.now()}`, { cache: 'no-store' });
+      const latestOrders = res.orders || [];
+      const newlyArrived = latestOrders.filter((o) => !knownOrderIds.has(o.id));
+      const newSig = JSON.stringify(latestOrders);
+
+      if (syncEl) {
+        syncEl.style.color = 'var(--veg)';
+        syncEl.textContent = `🟢 Auto-Refresh Every 5s • Last synced: ${new Date().toLocaleTimeString()}`;
+      }
+
+      if (newlyArrived.length > 0) {
+        newlyArrived.forEach((o) => knownOrderIds.add(o.id));
+        currentOrders = latestOrders;
+        lastOrdersSignature = newSig;
+        renderOrders();
+        startContinuousAlarm(newlyArrived);
+        // Also refresh sales, customers & riders in background
+        Promise.all([
+          api(`/api/sales?_t=${Date.now()}`, { cache: 'no-store' }).then((r) => { currentSales = r.sales; renderSales(); }),
+          api(`/api/customers?_t=${Date.now()}`, { cache: 'no-store' }).then((r) => { currentCustomers = r.customers; renderCustomers(); }),
+          api(`/api/riders?_t=${Date.now()}`, { cache: 'no-store' }).then((r) => { currentRiders = r.riders; renderRiders(); })
+        ]).catch(() => {});
+      } else if (newSig !== lastOrdersSignature) {
+        // Only re-render if owner is not currently interacting with a dropdown inside ordersList
+        const activeTag = document.activeElement && document.activeElement.tagName;
+        const editingDropdown = activeTag === 'SELECT' && document.getElementById('ordersList')?.contains(document.activeElement);
+        currentOrders = latestOrders;
+        lastOrdersSignature = newSig;
+        if (!editingDropdown) renderOrders();
+        api(`/api/riders?_t=${Date.now()}`, { cache: 'no-store' }).then((r) => { currentRiders = r.riders; renderRiders(); }).catch(() => {});
+      }
+    } catch (_) {
+      if (syncEl) {
+        syncEl.style.color = '#b45309';
+        syncEl.textContent = `🟡 Reconnecting... (retrying in 5s)`;
+      }
+    } finally {
+      isPolling = false;
+    }
+  }
+
   function startOrderPolling() {
     if (pollInterval) clearInterval(pollInterval);
+    lastOrdersSignature = JSON.stringify(currentOrders);
+    const syncEl = document.getElementById('liveSyncStatus');
+    if (syncEl) {
+      syncEl.textContent = `🟢 Auto-Refresh Every 5s • Last synced: ${new Date().toLocaleTimeString()}`;
+    }
     if ('Notification' in window && Notification.permission === 'default') {
       Notification.requestPermission().catch(() => {});
     }
-    pollInterval = setInterval(async () => {
-      if (!adminPin) return;
-      try {
-        const res = await api('/api/orders');
-        const latestOrders = res.orders || [];
-        const newlyArrived = latestOrders.filter((o) => !knownOrderIds.has(o.id));
-        if (newlyArrived.length > 0) {
-          newlyArrived.forEach((o) => knownOrderIds.add(o.id));
-          currentOrders = latestOrders;
-          renderOrders();
-          startContinuousAlarm(newlyArrived);
-          // Also refresh sales, customers & riders in background
-          Promise.all([
-            api('/api/sales').then((r) => { currentSales = r.sales; renderSales(); }),
-            api('/api/customers').then((r) => { currentCustomers = r.customers; renderCustomers(); }),
-            api('/api/riders').then((r) => { currentRiders = r.riders; renderRiders(); })
-          ]).catch(() => {});
-        } else {
-          // Silently update live rider GPS & OTP verification status if active deliveries exist
-          const hasActiveDelivery = latestOrders.some((o) => o.delivery && o.delivery.trackingActive);
-          if (hasActiveDelivery || JSON.stringify(latestOrders.map((o) => o.status)) !== JSON.stringify(currentOrders.map((o) => o.status))) {
-            currentOrders = latestOrders;
-            renderOrders();
-            api('/api/riders').then((r) => { currentRiders = r.riders; renderRiders(); }).catch(() => {});
-          }
-        }
-      } catch (_) {}
-    }, 5000);
+    pollInterval = setInterval(pollOrdersNow, 5000);
   }
+
+  // Immediately check for new orders when owner switches back from WhatsApp or wakes phone
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && adminPin) pollOrdersNow();
+  });
+  window.addEventListener('focus', () => {
+    if (adminPin) pollOrdersNow();
+  });
 
   const STATUS_LABELS = {
     pending_payment: '⏳ Pending Payment',

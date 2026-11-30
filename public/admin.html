@@ -77,8 +77,13 @@
       <!-- TAB 1: ORDERS -->
       <section id="tab-orders" class="tab-panel">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;flex-wrap:wrap;gap:10px;">
-          <h2 style="font-size:1.15rem;">Incoming Orders</h2>
-          <button id="refreshOrdersBtn" class="btn-secondary" type="button">🔄 Refresh Orders</button>
+          <div>
+            <h2 style="font-size:1.15rem;">Incoming Orders</h2>
+            <div id="liveSyncStatus" style="font-size:0.78rem;color:var(--veg);font-weight:700;margin-top:2px;">
+              🟢 Auto-Refresh Every 5s • Syncing...
+            </div>
+          </div>
+          <button id="refreshOrdersBtn" class="btn-secondary" type="button">🔄 Sync Now</button>
         </div>
         <div id="ordersList"></div>
       </section>
