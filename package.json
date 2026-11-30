@@ -1,0 +1,12 @@
+{
+  "name": "whatsapp-qr-menu",
+  "version": "1.0.0",
+  "description": "Restaurant QR Digital Menu with WhatsApp Ordering, Customer GPS Location & Payment QR Confirmation",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}
