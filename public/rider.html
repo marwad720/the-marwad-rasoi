@@ -3,30 +3,34 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
-  <title>Rider Delivery &amp; Live Tracking • THE MARWAD RASOI</title>
+  <meta name="theme-color" content="#16110d" />
+  <title>TMR Rider App • THE MARWAR RASOI</title>
   <link rel="icon" type="image/svg+xml" href="./logo.svg" />
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
-  <header class="hero" style="padding:18px 16px;">
-    <div class="hero-inner" style="max-width:560px;">
-      <div class="hero-top" style="margin-bottom:6px;">
-        <span id="trackingPill" class="status-pill">📡 Initializing GPS...</span>
-        <span id="orderIdBadge" style="font-weight:800;font-size:0.9rem;"></span>
+  <header class="hero" style="padding:14px 12px 16px;">
+    <div class="hero-inner" style="max-width:580px;">
+      <div class="hero-top" style="margin-bottom:8px;">
+        <span id="trackingPill" class="status-pill">🛵 TMR Delivery Rider</span>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <span id="orderIdBadge" style="font-weight:800;font-size:0.84rem;color:var(--gold-light);"></span>
+          <button id="riderLogoutBtn" type="button" class="admin-link" style="display:none;">Logout</button>
+        </div>
       </div>
       <div style="display:flex;align-items:center;gap:12px;">
-        <img src="./logo.svg" alt="THE MARWAD RASOI Logo" style="width:48px;height:48px;border-radius:50%;flex-shrink:0;" />
+        <img src="./logo.svg" alt="TMR Logo" style="width:48px;height:48px;border-radius:50%;flex-shrink:0;box-shadow:0 3px 12px rgba(0,0,0,0.4);" />
         <div>
-          <h1 id="restName" style="font-size:1.35rem;">🛵 Rider Delivery Portal</h1>
-          <p id="riderSub" class="hero-tagline"></p>
+          <h1 id="restName" style="font-size:1.3rem;">THE MARWAR RASOI</h1>
+          <p id="riderSub" class="hero-tagline">Delivery Rider Partner App</p>
         </div>
       </div>
     </div>
   </header>
 
-  <main class="container" style="max-width:560px;padding-bottom:60px;" id="riderMain">
+  <main class="container" style="max-width:580px;padding-bottom:70px;" id="riderMain">
     <div class="card" style="text-align:center;padding:36px 16px;color:var(--text-muted);">
-      Loading delivery details...
+      Loading Rider Portal...
     </div>
   </main>
 
@@ -37,16 +41,23 @@
       'use strict';
 
       const params = new URLSearchParams(location.search);
-      const orderId = params.get('order') || '';
+      let activeOrderId = (params.get('order') || '').trim();
+      let savedRiderPhone = localStorage.getItem('tmr_rider_phone') || '';
+
       const mainEl = document.getElementById('riderMain');
       const trackingPill = document.getElementById('trackingPill');
       const orderIdBadge = document.getElementById('orderIdBadge');
       const restNameEl = document.getElementById('restName');
       const riderSubEl = document.getElementById('riderSub');
+      const logoutBtn = document.getElementById('riderLogoutBtn');
 
       let watchId = null;
+      let trackingOrderId = '';
       let lastSentAt = 0;
-      let currentData = null;
+      let pollTimer = null;
+      let knownAssignedIds = new Set();
+      let riderDashboardData = null;
+      let singleOrderData = null;
 
       function showToast(msg) {
         const t = document.getElementById('toast');
@@ -64,27 +75,49 @@
           .replace(/"/g, '&quot;');
       }
 
-      function stopGpsTracking() {
+      function playRiderChime() {
+        try {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (!AC) return;
+          const ctx = new AC();
+          const now = ctx.currentTime;
+          [880, 1174.66, 1567.98].forEach((f, idx) => {
+            const o = ctx.createOscillator();
+            const g = ctx.createGain();
+            o.type = 'triangle';
+            o.frequency.setValueAtTime(f, now + idx * 0.14);
+            g.gain.setValueAtTime(0.001, now + idx * 0.14);
+            g.gain.linearRampToValueAtTime(0.35, now + idx * 0.14 + 0.02);
+            g.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.14 + 0.22);
+            o.connect(g);
+            g.connect(ctx.destination);
+            o.start(now + idx * 0.14);
+            o.stop(now + idx * 0.14 + 0.24);
+          });
+          if (navigator.vibrate) navigator.vibrate([300, 120, 300]);
+        } catch (_) {}
+      }
+
+      function stopGpsTracking(label) {
         if (watchId !== null && navigator.geolocation) {
           navigator.geolocation.clearWatch(watchId);
           watchId = null;
+          trackingOrderId = '';
         }
-        trackingPill.innerHTML = '✅ Tracking Closed (Delivered)';
-        trackingPill.style.background = 'rgba(74, 222, 128, 0.25)';
+        trackingPill.innerHTML = label || '🛵 Rider Online';
       }
 
-      function startGpsTracking() {
-        if (!navigator.geolocation) {
-          trackingPill.textContent = '⚠️ GPS not supported';
-          return;
-        }
-        if (watchId !== null) return;
-        trackingPill.innerHTML = '<span class="status-dot"></span> Live GPS Tracking Active';
+      function startGpsTracking(orderId) {
+        if (!orderId || !navigator.geolocation) return;
+        if (watchId !== null && trackingOrderId === orderId) return;
+        stopGpsTracking();
+        trackingOrderId = orderId;
+        trackingPill.innerHTML = '<span class="status-dot"></span> Live GPS Active';
 
         watchId = navigator.geolocation.watchPosition(
           async (pos) => {
             const now = Date.now();
-            if (now - lastSentAt < 6000) return; // throttle to every ~6s
+            if (now - lastSentAt < 6000) return;
             lastSentAt = now;
             try {
               const resp = await fetch(`/api/delivery/${encodeURIComponent(orderId)}/location`, {
@@ -94,9 +127,9 @@
               });
               const res = await resp.json();
               if (res.closed || res.trackingActive === false) {
-                stopGpsTracking();
+                stopGpsTracking('✅ Tracking Closed');
               } else {
-                trackingPill.innerHTML = `<span class="status-dot"></span> Live GPS Active (${new Date().toLocaleTimeString()})`;
+                trackingPill.innerHTML = `<span class="status-dot"></span> Live GPS (${new Date().toLocaleTimeString()})`;
               }
             } catch (_) {}
           },
@@ -107,66 +140,106 @@
         );
       }
 
-      function render() {
-        if (!currentData) return;
-        const { restaurant, order } = currentData;
+      logoutBtn.addEventListener('click', () => {
+        stopGpsTracking('🛵 TMR Rider');
+        if (pollTimer) clearInterval(pollTimer);
+        localStorage.removeItem('tmr_rider_phone');
+        savedRiderPhone = '';
+        activeOrderId = '';
+        riderDashboardData = null;
+        singleOrderData = null;
+        logoutBtn.style.display = 'none';
+        renderLoginScreen();
+      });
+
+      function renderLoginScreen(errorMsg = '') {
+        orderIdBadge.textContent = '';
+        riderSubEl.textContent = 'Sign in with your registered mobile number';
+        mainEl.innerHTML = `
+          <div class="card" style="text-align:center;margin-top:16px;">
+            <img src="./logo.svg" alt="TMR Logo" style="width:76px;height:76px;border-radius:50%;margin:0 auto 12px;display:block;box-shadow:0 4px 16px rgba(0,0,0,0.2);" />
+            <h2 style="font-family:'Playfair Display',Georgia,serif;font-size:1.35rem;margin-bottom:6px;">Delivery Rider Login</h2>
+            <p style="font-size:0.86rem;color:var(--text-muted);margin-bottom:16px;">
+              Enter your mobile number registered by THE MARWAR RASOI owner to view assigned orders, pickup &amp; drop locations, and earnings.
+            </p>
+            <form id="riderLoginForm">
+              <div class="form-group">
+                <input type="tel" id="riderPhoneInput" required placeholder="e.g. 9876543210" value="${escapeHtml(savedRiderPhone)}" style="text-align:center;font-size:1.08rem;font-weight:700;" />
+              </div>
+              <button type="submit" class="btn-primary" style="width:100%;padding:13px;">🛵 Login &amp; Go Online</button>
+            </form>
+            ${errorMsg ? `<p style="color:var(--nonveg);font-size:0.85rem;margin-top:12px;font-weight:600;">${escapeHtml(errorMsg)}</p>` : ''}
+          </div>
+        `;
+        document.getElementById('riderLoginForm').addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const ph = document.getElementById('riderPhoneInput').value.trim();
+          if (!ph) return;
+          savedRiderPhone = ph;
+          localStorage.setItem('tmr_rider_phone', ph);
+          await loadRiderDashboard(true);
+        });
+      }
+
+      function renderOrderDetail(restaurant, order, showBackBtn) {
         const deliv = order.delivery;
         const curr = restaurant.currency || '₹';
 
-        restNameEl.textContent = `🛵 ${restaurant.name}`;
+        restNameEl.textContent = restaurant.name || 'THE MARWAR RASOI';
         riderSubEl.textContent = `Rider: ${deliv.riderName} • Payout: ${curr}${deliv.riderFee}`;
         orderIdBadge.textContent = order.id;
 
-        const mapsHref = order.customer.locationUrl
+        const pickupAddr = restaurant.address || 'THE MARWAR RASOI, Jaipur';
+        const pickupMapsHref = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(restaurant.name + ', ' + pickupAddr)}`;
+        const dropMapsHref = order.customer.locationUrl
           ? order.customer.locationUrl
           : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(order.customer.address)}`;
 
         const itemsHtml = order.items
-          .map((i) => `<div style="display:flex;justify-content:space-between;font-size:0.88rem;padding:3px 0;"><span>${escapeHtml(i.name)} × ${i.qty}</span><strong>${curr}${i.price * i.qty}</strong></div>`)
+          .map((i) => `<div style="display:flex;justify-content:space-between;font-size:0.88rem;padding:4px 0;border-bottom:1px dashed var(--border);"><span>${escapeHtml(i.name)} × <strong>${i.qty}</strong></span><strong>${curr}${i.price * i.qty}</strong></div>`)
           .join('');
 
         let otpSectionHtml = '';
-
         if (order.status === 'delivered' || deliv.deliveredAt) {
-          stopGpsTracking();
+          stopGpsTracking('✅ Delivered • Tracking Closed');
           otpSectionHtml = `
-            <div class="card" style="background:#f0fdf4;border-color:#86efac;text-align:center;">
-              <div style="font-size:2.6rem;margin-bottom:6px;">🎉</div>
-              <h2 style="color:#166534;margin-bottom:6px;">Order Delivered &amp; Tracking Closed!</h2>
-              <p style="font-size:0.9rem;color:#166534;">
-                Delivered at ${new Date(deliv.deliveredAt).toLocaleString()}<br/>
-                <strong>${curr}${deliv.riderFee}</strong> delivery payout has been credited to your account.
+            <div class="card" style="background:#f0fdf4;border:1.5px solid #86efac;text-align:center;">
+              <div style="font-size:2.4rem;margin-bottom:6px;">🎉</div>
+              <h2 style="color:#166534;margin-bottom:6px;">Delivered &amp; Tracking Closed!</h2>
+              <p style="font-size:0.88rem;color:#166534;">
+                Completed at ${new Date(deliv.deliveredAt).toLocaleString()}<br/>
+                <strong>${curr}${deliv.riderFee}</strong> payout credited to your account.
               </p>
             </div>
           `;
         } else if (!deliv.pickedUpAt) {
-          startGpsTracking();
+          startGpsTracking(order.id);
           otpSectionHtml = `
             <div class="card" style="border:2px solid var(--primary);">
-              <h3 style="font-size:1.05rem;margin-bottom:6px;">🔐 Step 1: Restaurant Pickup OTP</h3>
-              <p style="font-size:0.85rem;color:var(--text-muted);margin-bottom:12px;">
-                Ask <strong>${escapeHtml(restaurant.name)}</strong> for the <strong>4-digit Pickup OTP</strong> when collecting the food.
+              <h3 style="font-size:1rem;margin-bottom:6px;">🔐 Step 1: Enter Restaurant Pickup OTP</h3>
+              <p style="font-size:0.84rem;color:var(--text-muted);margin-bottom:10px;">
+                Collect food from <strong>${escapeHtml(restaurant.name)}</strong> and enter the <strong>4-digit Pickup OTP</strong>.
               </p>
               <form id="pickupOtpForm" style="display:flex;gap:8px;">
-                <input type="text" id="pickupOtpInput" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" required placeholder="4-digit OTP" style="text-align:center;font-size:1.25rem;font-weight:800;letter-spacing:6px;" />
+                <input type="text" id="pickupOtpInput" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" required placeholder="4-digit OTP" style="text-align:center;font-size:1.2rem;font-weight:800;letter-spacing:5px;" />
                 <button type="submit" class="btn-primary" style="white-space:nowrap;">✅ Verify Pickup</button>
               </form>
               <p id="pickupErr" style="color:var(--nonveg);font-size:0.84rem;margin-top:8px;"></p>
             </div>
           `;
         } else {
-          startGpsTracking();
+          startGpsTracking(order.id);
           otpSectionHtml = `
             <div class="info-note">
-              ✅ <strong>Picked up from restaurant</strong> at ${new Date(deliv.pickedUpAt).toLocaleTimeString()}. Live GPS tracking is ON — head to the customer!
+              ✅ <strong>Picked up at ${new Date(deliv.pickedUpAt).toLocaleTimeString()}</strong> — Live GPS tracking is ON. Navigate to customer drop location below!
             </div>
             <div class="card" style="border:2px solid var(--wa-dark);">
-              <h3 style="font-size:1.05rem;margin-bottom:6px;">🔐 Step 2: Customer Drop OTP</h3>
-              <p style="font-size:0.85rem;color:var(--text-muted);margin-bottom:12px;">
-                Ask the customer <strong>${escapeHtml(order.customer.name)}</strong> for their <strong>4-digit Drop OTP</strong> to complete delivery &amp; close tracking.
+              <h3 style="font-size:1rem;margin-bottom:6px;">🔐 Step 2: Enter Customer Drop OTP</h3>
+              <p style="font-size:0.84rem;color:var(--text-muted);margin-bottom:10px;">
+                Ask <strong>${escapeHtml(order.customer.name)}</strong> for their <strong>4-digit Delivery OTP</strong> to complete drop &amp; close tracking.
               </p>
               <form id="dropOtpForm" style="display:flex;gap:8px;">
-                <input type="text" id="dropOtpInput" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" required placeholder="4-digit OTP" style="text-align:center;font-size:1.25rem;font-weight:800;letter-spacing:6px;" />
+                <input type="text" id="dropOtpInput" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" required placeholder="4-digit OTP" style="text-align:center;font-size:1.2rem;font-weight:800;letter-spacing:5px;" />
                 <button type="submit" class="btn-whatsapp" style="width:auto;padding:10px 16px;white-space:nowrap;">🎉 Complete Drop</button>
               </form>
               <p id="dropErr" style="color:var(--nonveg);font-size:0.84rem;margin-top:8px;"></p>
@@ -175,101 +248,259 @@
         }
 
         mainEl.innerHTML = `
+          ${showBackBtn ? `<button type="button" id="backToListBtn" class="btn-secondary" style="margin-bottom:12px;">← Back to All My Deliveries</button>` : ''}
+
           ${otpSectionHtml}
 
-          <div class="card">
-            <h3 style="font-size:1rem;margin-bottom:10px;">👤 Customer Delivery Details</h3>
-            <div style="font-size:0.92rem;display:flex;flex-direction:column;gap:8px;">
-              <div><strong>Name:</strong> ${escapeHtml(order.customer.name)}</div>
-              <div>
-                <strong>Contact No:</strong>
-                <a href="tel:${escapeHtml(order.customer.phone)}" style="font-weight:800;">📞 ${escapeHtml(order.customer.phone)}</a>
-              </div>
-              <div><strong>Address:</strong> ${escapeHtml(order.customer.address)}</div>
-              ${order.customer.notes ? `<div><strong>Notes:</strong> ${escapeHtml(order.customer.notes)}</div>` : ''}
+          <!-- PICKUP LOCATION CARD -->
+          <div class="card" style="border-left:4px solid var(--gold);">
+            <div style="font-size:0.74rem;font-weight:800;text-transform:uppercase;color:#92400e;letter-spacing:0.6px;margin-bottom:4px;">
+              📍 PICKUP LOCATION (RESTAURANT)
             </div>
-            <div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap;">
-              <a href="${escapeHtml(mapsHref)}" target="_blank" rel="noopener" class="btn-location" style="flex:1;min-width:160px;">
-                🗺️ Navigate in Google Maps
+            <h3 style="font-size:1.05rem;font-weight:800;margin-bottom:4px;">${escapeHtml(restaurant.name)}</h3>
+            <p style="font-size:0.86rem;color:var(--text-muted);margin-bottom:12px;">${escapeHtml(pickupAddr)}</p>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <a href="${escapeHtml(pickupMapsHref)}" target="_blank" rel="noopener" class="btn-secondary" style="flex:1;min-width:145px;">
+                🗺️ Navigate to Pickup
               </a>
-              <a href="tel:${escapeHtml(order.customer.phone)}" class="btn-primary" style="display:inline-flex;align-items:center;justify-content:center;gap:6px;">
-                📞 Call Customer
-              </a>
+              ${restaurant.whatsappNumber ? `<a href="tel:+${escapeHtml(restaurant.whatsappNumber)}" class="btn-secondary">📞 Call Restaurant</a>` : ''}
             </div>
           </div>
 
+          <!-- DROP LOCATION CARD -->
+          <div class="card" style="border-left:4px solid var(--wa);">
+            <div style="font-size:0.74rem;font-weight:800;text-transform:uppercase;color:var(--veg);letter-spacing:0.6px;margin-bottom:4px;">
+              📍 DROP LOCATION (CUSTOMER)
+            </div>
+            <h3 style="font-size:1.05rem;font-weight:800;margin-bottom:4px;">👤 ${escapeHtml(order.customer.name)}</h3>
+            <div style="font-size:0.88rem;margin-bottom:4px;">
+              📞 <a href="tel:${escapeHtml(order.customer.phone)}" style="font-weight:800;">${escapeHtml(order.customer.phone)}</a>
+            </div>
+            <p style="font-size:0.88rem;margin-bottom:6px;">🏠 ${escapeHtml(order.customer.address)}</p>
+            ${order.customer.notes ? `<p style="font-size:0.82rem;color:var(--text-muted);margin-bottom:10px;">📝 ${escapeHtml(order.customer.notes)}</p>` : ''}
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">
+              <a href="${escapeHtml(dropMapsHref)}" target="_blank" rel="noopener" class="btn-location" style="flex:1;min-width:155px;">
+                🗺️ Navigate to Drop
+              </a>
+              <a href="tel:${escapeHtml(order.customer.phone)}" class="btn-primary">📞 Call Customer</a>
+            </div>
+          </div>
+
+          <!-- ORDER ITEMS -->
           <div class="card">
-            <h3 style="font-size:1rem;margin-bottom:8px;">📋 Order Items (${curr}${order.total})</h3>
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+              <h3 style="font-size:1rem;">📋 Order Items (${escapeHtml(order.id)})</h3>
+              <strong style="font-size:1.05rem;color:var(--primary);">${curr}${order.total}</strong>
+            </div>
             ${itemsHtml}
           </div>
         `;
 
-        const pickupForm = document.getElementById('pickupOtpForm');
-        if (pickupForm) {
-          pickupForm.addEventListener('submit', async (e) => {
-            e.preventDefault();
-            const otp = document.getElementById('pickupOtpInput').value.trim();
-            const errEl = document.getElementById('pickupErr');
-            errEl.textContent = '';
-            try {
-              const resp = await fetch(`/api/delivery/${encodeURIComponent(orderId)}/verify-pickup`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ otp })
-              });
-              const data = await resp.json();
-              if (!resp.ok) throw new Error(data.error || 'Verification failed');
-              showToast('Pickup verified! Live delivery started.');
-              await loadDelivery();
-            } catch (err) {
-              errEl.textContent = err.message;
-            }
-          });
+        document.getElementById('backToListBtn')?.addEventListener('click', () => {
+          activeOrderId = '';
+          renderDashboard();
+        });
+
+        document.getElementById('pickupOtpForm')?.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const otp = document.getElementById('pickupOtpInput').value.trim();
+          const errEl = document.getElementById('pickupErr');
+          errEl.textContent = '';
+          try {
+            const resp = await fetch(`/api/delivery/${encodeURIComponent(order.id)}/verify-pickup`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ otp })
+            });
+            const data = await resp.json();
+            if (!resp.ok) throw new Error(data.error || 'Verification failed');
+            showToast('Pickup verified! Live delivery started.');
+            if (savedRiderPhone) await loadRiderDashboard(false);
+            else await loadSingleOrder(order.id);
+          } catch (err) {
+            errEl.textContent = err.message;
+          }
+        });
+
+        document.getElementById('dropOtpForm')?.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const otp = document.getElementById('dropOtpInput').value.trim();
+          const errEl = document.getElementById('dropErr');
+          errEl.textContent = '';
+          try {
+            const resp = await fetch(`/api/delivery/${encodeURIComponent(order.id)}/verify-drop`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ otp })
+            });
+            const data = await resp.json();
+            if (!resp.ok) throw new Error(data.error || 'Verification failed');
+            showToast('Delivery completed & tracking closed!');
+            if (savedRiderPhone) await loadRiderDashboard(false);
+            else await loadSingleOrder(order.id);
+          } catch (err) {
+            errEl.textContent = err.message;
+          }
+        });
+      }
+
+      function renderDashboard() {
+        if (!riderDashboardData) return;
+        const { rider, restaurant, orders } = riderDashboardData;
+        const curr = restaurant.currency || '₹';
+
+        logoutBtn.style.display = 'inline-flex';
+        restNameEl.textContent = restaurant.name || 'THE MARWAR RASOI';
+        riderSubEl.textContent = `🛵 ${rider.name} (${rider.phone}) • ${curr}${rider.feePerDelivery}/delivery`;
+        orderIdBadge.textContent = '';
+
+        // If rider selected an order, show detail view
+        if (activeOrderId) {
+          const found = orders.find((o) => o.id === activeOrderId);
+          if (found) {
+            renderOrderDetail(restaurant, found, true);
+            return;
+          }
         }
 
-        const dropForm = document.getElementById('dropOtpForm');
-        if (dropForm) {
-          dropForm.addEventListener('submit', async (e) => {
-            e.preventDefault();
-            const otp = document.getElementById('dropOtpInput').value.trim();
-            const errEl = document.getElementById('dropErr');
-            errEl.textContent = '';
-            try {
-              const resp = await fetch(`/api/delivery/${encodeURIComponent(orderId)}/verify-drop`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ otp })
-              });
-              const data = await resp.json();
-              if (!resp.ok) throw new Error(data.error || 'Verification failed');
-              showToast('Delivery completed! Tracking closed.');
-              await loadDelivery();
-            } catch (err) {
-              errEl.textContent = err.message;
-            }
+        const activeOrders = orders.filter((o) => o.status !== 'delivered' && o.status !== 'cancelled');
+        const completedOrders = orders.filter((o) => o.status === 'delivered');
+
+        if (activeOrders.length > 0) {
+          startGpsTracking(activeOrders[0].id);
+        } else {
+          stopGpsTracking('🟢 Online • Waiting for Orders');
+        }
+
+        const activeHtml = activeOrders.length
+          ? activeOrders
+              .map(
+                (o) => `
+              <div class="card" style="border:2px solid var(--primary);cursor:pointer;" data-open-ord="${escapeHtml(o.id)}">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+                  <div>
+                    <strong style="font-size:1.05rem;">${escapeHtml(o.id)}</strong>
+                    <span class="status-badge status-${escapeHtml(o.status)}" style="margin-left:6px;">
+                      ${o.delivery.pickedUpAt ? '🛵 Out for Drop' : '📦 Ready for Pickup'}
+                    </span>
+                  </div>
+                  <strong style="color:var(--primary);font-size:1.08rem;">${curr}${o.total}</strong>
+                </div>
+                <div style="font-size:0.86rem;margin-bottom:6px;">
+                  <div><strong>📍 Pickup:</strong> ${escapeHtml(restaurant.name)}</div>
+                  <div><strong>📍 Drop:</strong> ${escapeHtml(o.customer.name)} — ${escapeHtml(o.customer.address)}</div>
+                </div>
+                <button type="button" class="btn-primary" style="width:100%;">
+                  🗺️ Open Pickup, Drop Map &amp; OTPs →
+                </button>
+              </div>`
+              )
+              .join('')
+          : `<div class="card" style="text-align:center;padding:30px 16px;color:var(--text-muted);">
+              <div style="font-size:2rem;margin-bottom:6px;">🛵</div>
+              <strong>No active deliveries right now</strong>
+              <p style="font-size:0.82rem;margin-top:4px;">Auto-refreshing every 6 seconds. New assigned orders will appear here automatically!</p>
+            </div>`;
+
+        const doneHtml = completedOrders.length
+          ? completedOrders
+              .slice(0, 15)
+              .map(
+                (o) => `
+              <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid var(--border);font-size:0.85rem;">
+                <div>
+                  <strong>${escapeHtml(o.id)}</strong> • ${escapeHtml(o.customer.name)}
+                  <div style="font-size:0.76rem;color:var(--text-muted);">${o.delivery.deliveredAt ? new Date(o.delivery.deliveredAt).toLocaleString() : ''}</div>
+                </div>
+                <strong style="color:var(--veg);">+${curr}${o.delivery.riderFee}</strong>
+              </div>`
+              )
+              .join('')
+          : `<p style="font-size:0.84rem;color:var(--text-muted);text-align:center;padding:10px 0;">No completed deliveries yet.</p>`;
+
+        mainEl.innerHTML = `
+          <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:14px;">
+            <div class="card" style="margin-bottom:0;padding:12px;text-align:center;">
+              <div style="font-size:0.7rem;color:var(--text-muted);font-weight:700;">COMPLETED</div>
+              <div style="font-size:1.35rem;font-weight:900;color:var(--veg);">${rider.completedDeliveries}</div>
+            </div>
+            <div class="card" style="margin-bottom:0;padding:12px;text-align:center;">
+              <div style="font-size:0.7rem;color:var(--text-muted);font-weight:700;">EARNED</div>
+              <div style="font-size:1.35rem;font-weight:900;">${curr}${rider.totalEarned}</div>
+            </div>
+            <div class="card" style="margin-bottom:0;padding:12px;text-align:center;">
+              <div style="font-size:0.7rem;color:var(--text-muted);font-weight:700;">DUE PAY</div>
+              <div style="font-size:1.35rem;font-weight:900;color:var(--primary);">${curr}${rider.balanceDue}</div>
+            </div>
+          </div>
+
+          <h2 style="font-family:'Playfair Display',Georgia,serif;font-size:1.15rem;margin-bottom:10px;">
+            🔥 Active Deliveries (${activeOrders.length})
+          </h2>
+          ${activeHtml}
+
+          <div class="card" style="margin-top:14px;">
+            <h3 style="font-size:1rem;margin-bottom:8px;">✅ Recent Completed Deliveries</h3>
+            ${doneHtml}
+          </div>
+        `;
+
+        mainEl.querySelectorAll('[data-open-ord]').forEach((card) => {
+          card.addEventListener('click', () => {
+            activeOrderId = card.dataset.openOrd;
+            renderDashboard();
           });
+        });
+      }
+
+      async function loadRiderDashboard(isInitial) {
+        try {
+          const resp = await fetch(`/api/rider-orders?phone=${encodeURIComponent(savedRiderPhone)}&_t=${Date.now()}`, { cache: 'no-store' });
+          const data = await resp.json();
+          if (!resp.ok) {
+            if (isInitial) renderLoginScreen(data.error || 'Could not sign in');
+            return;
+          }
+          const incomingIds = (data.orders || []).filter((o) => o.status !== 'delivered').map((o) => o.id);
+          if (!isInitial) {
+            const hasNew = incomingIds.some((id) => !knownAssignedIds.has(id));
+            if (hasNew) {
+              playRiderChime();
+              showToast('🔔 New Delivery Assigned!');
+            }
+          }
+          incomingIds.forEach((id) => knownAssignedIds.add(id));
+          riderDashboardData = data;
+          renderDashboard();
+
+          if (!pollTimer) {
+            pollTimer = setInterval(() => loadRiderDashboard(false), 6000);
+          }
+        } catch (err) {
+          if (isInitial) renderLoginScreen('Network error. Please try again.');
         }
       }
 
-      async function loadDelivery() {
-        if (!orderId) {
-          mainEl.innerHTML = `<div class="card" style="text-align:center;color:var(--nonveg);padding:32px;">Missing order ID in link. Please open the link sent by the restaurant on WhatsApp.</div>`;
-          trackingPill.textContent = 'No Order';
-          return;
-        }
+      async function loadSingleOrder(ordId) {
         try {
-          const resp = await fetch(`/api/delivery/${encodeURIComponent(orderId)}`);
+          const resp = await fetch(`/api/delivery/${encodeURIComponent(ordId)}?_t=${Date.now()}`, { cache: 'no-store' });
           const data = await resp.json();
           if (!resp.ok) throw new Error(data.error || 'Delivery not found');
-          currentData = data;
-          render();
+          singleOrderData = data;
+          renderOrderDetail(data.restaurant, data.order, false);
         } catch (err) {
           mainEl.innerHTML = `<div class="card" style="text-align:center;color:var(--nonveg);padding:32px;">${escapeHtml(err.message)}</div>`;
-          trackingPill.textContent = 'Not Found';
         }
       }
 
-      loadDelivery();
+      // Startup
+      if (activeOrderId && !savedRiderPhone) {
+        loadSingleOrder(activeOrderId);
+      } else if (savedRiderPhone) {
+        loadRiderDashboard(true);
+      } else {
+        renderLoginScreen();
+      }
     })();
   </script>
 </body>
