@@ -936,15 +936,37 @@
       trackHtml = `<span style="color:#b45309;font-weight:700;">📡 Waiting for rider to open tracking link &amp; share GPS</span>`;
     }
 
+    const riderObj = currentRiders.find((r) => r.id === deliv.riderId);
+    const vehicleStr = riderObj && riderObj.vehicleNo ? ` • 🏍️ ${escapeHtml(riderObj.vehicleNo)}` : '';
+    const fmtTime = (iso) => (iso ? new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '');
+    const isDelivered = order.status === 'delivered' || Boolean(deliv.deliveredAt);
+    const isPickedUp = Boolean(deliv.pickedUpAt) || isDelivered;
+
     return `
-      <div style="background:#f0f9ff;border:1.5px solid #7dd3fc;border-radius:12px;padding:12px;margin-bottom:12px;font-size:0.85rem;">
+      <div style="background:#f0f9ff;border:1.5px solid ${isDelivered ? '#86efac' : '#7dd3fc'};border-radius:12px;padding:12px;margin-bottom:12px;font-size:0.85rem;">
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:8px;">
           <div>
-            <strong>🛵 Rider:</strong> ${escapeHtml(deliv.riderName)}
-            (<a href="tel:${escapeHtml(deliv.riderPhone)}">${escapeHtml(deliv.riderPhone)}</a>)
+            <strong>🛵 Delivery Partner:</strong> ${escapeHtml(deliv.riderName)}
+            (<a href="tel:${escapeHtml(deliv.riderPhone)}" style="font-weight:700;">📞 ${escapeHtml(deliv.riderPhone)}</a>)${vehicleStr}
             • Payout: <strong>${formatMoney(deliv.riderFee)}</strong>
           </div>
           <div>${trackHtml}</div>
+        </div>
+
+        <!-- Live 3-Step Delivery Timeline (Accepted -> Picked Up -> Delivered) -->
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:10px;text-align:center;">
+          <div style="background:#dcfce7;border:1px solid #86efac;color:#166534;border-radius:8px;padding:6px 4px;font-size:0.74rem;">
+            <div style="font-weight:800;">✅ 1. Accepted</div>
+            <div>${fmtTime(deliv.assignedAt) || 'Done'}</div>
+          </div>
+          <div style="background:${isPickedUp ? '#dcfce7' : '#fff'};border:1px solid ${isPickedUp ? '#86efac' : '#bae6fd'};color:${isPickedUp ? '#166534' : '#64748b'};border-radius:8px;padding:6px 4px;font-size:0.74rem;">
+            <div style="font-weight:800;">${isPickedUp ? '✅' : '⏳'} 2. Picked Up</div>
+            <div>${deliv.pickedUpAt ? fmtTime(deliv.pickedUpAt) : isDelivered ? 'Done' : 'At Restaurant'}</div>
+          </div>
+          <div style="background:${isDelivered ? '#dcfce7' : '#fff'};border:1px solid ${isDelivered ? '#86efac' : '#bae6fd'};color:${isDelivered ? '#166534' : '#64748b'};border-radius:8px;padding:6px 4px;font-size:0.74rem;">
+            <div style="font-weight:800;">${isDelivered ? '🎉' : '🛵'} 3. Delivered</div>
+            <div>${deliv.deliveredAt ? fmtTime(deliv.deliveredAt) : isPickedUp ? 'On the way' : 'Pending'}</div>
+          </div>
         </div>
 
         <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:10px;">
