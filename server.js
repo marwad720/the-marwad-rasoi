@@ -293,6 +293,12 @@ const server = http.createServer(async (req, res) => {
     const tableCustOrderMatch = pathname.match(/^\/api\/tables\/([^/]+)\/customer-order$/);
     if (tableCustOrderMatch && method === 'POST') {
       const tableNo = decodeURIComponent(tableCustOrderMatch[1]);
+      const existingTable = await db.getTable(tableNo);
+      if (existingTable && (existingTable.status === 'occupied' || (existingTable.items && existingTable.items.length > 0))) {
+        return sendJson(res, 403, {
+          error: `Table ${tableNo} is currently active. Please ask your waiter to add more items or settle the bill first.`
+        });
+      }
       const body = await parseBody(req);
       if (!Array.isArray(body.items) || body.items.length === 0) {
         return sendJson(res, 400, { error: 'Order must contain at least one item' });
