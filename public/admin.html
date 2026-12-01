@@ -98,10 +98,10 @@
             <div style="font-size:0.78rem;color:var(--text-muted);margin-top:3px;">Day-by-day revenue &amp; Excel CSV</div>
           </button>
 
-          <button type="button" class="card" data-report-nav="expenses" style="text-align:left;margin-bottom:0;cursor:pointer;border:1.5px solid var(--border);">
+          <button type="button" class="card" data-report-nav="expense-report" style="text-align:left;margin-bottom:0;cursor:pointer;border:1.5px solid var(--border);">
             <div style="font-size:1.8rem;margin-bottom:6px;">💸</div>
-            <div style="font-weight:800;font-size:0.98rem;color:var(--text);">Previous Expenses</div>
-            <div style="font-size:0.78rem;color:var(--text-muted);margin-top:3px;">Monthly Staff, Grocery &amp; Veg filter</div>
+            <div style="font-weight:800;font-size:0.98rem;color:var(--text);">Monthly &amp; Previous Expenses</div>
+            <div style="font-size:0.78rem;color:var(--text-muted);margin-top:3px;">Filter whole month: Staff, Grocery &amp; Veg</div>
           </button>
 
           <button type="button" class="card" data-report-nav="customers" style="text-align:left;margin-bottom:0;cursor:pointer;border:1.5px solid var(--border);">
@@ -221,16 +221,12 @@
         </div>
       </section>
 
-      <!-- TAB: DAILY EXPENSES -->
+      <!-- TAB: DAILY EXPENSES (RECORD FORM ONLY - FAST & SIMPLE) -->
       <section id="tab-expenses" class="tab-panel" style="display:none;">
-        <!-- 1. RECORD DAILY EXPENSE AT THE VERY TOP -->
         <div class="card">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
             <h2 style="font-size:1.12rem;">➕ Record Daily Expense</h2>
-            <div style="display:flex;gap:8px;flex-wrap:wrap;">
-              <button id="refreshExpensesBtn" class="btn-secondary" type="button" style="padding:6px 11px;font-size:0.8rem;">🔄 Refresh</button>
-              <button id="exportExpensesCsvBtn" class="btn-primary" type="button" style="padding:6px 11px;font-size:0.8rem;">⬇️ Export CSV</button>
-            </div>
+            <button type="button" class="btn-secondary" data-report-nav="expense-report" style="padding:6px 11px;font-size:0.8rem;">📊 View Monthly Report →</button>
           </div>
           <form id="addExpenseForm">
             <div class="grid-2">
@@ -275,10 +271,18 @@
             <button type="submit" class="btn-primary" style="width:100%;">💾 Save Expense</button>
           </form>
         </div>
+      </section>
 
-        <!-- 2. MONTHLY & CATEGORY FILTER (STAFF, GROCERY, VEGETABLES, ETC.) -->
+      <!-- REPORT SUB-PAGE: MONTHLY & CATEGORY EXPENSE FILTER -->
+      <section id="tab-expense-report" class="tab-panel" style="display:none;">
         <div class="card">
-          <h3 style="font-size:1rem;margin-bottom:10px;">🔍 Filter Monthly &amp; Category Expenses</h3>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
+            <h2 style="font-size:1.12rem;">🔍 Monthly &amp; Category Expenses</h2>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button id="refreshExpensesBtn" class="btn-secondary" type="button" style="padding:6px 11px;font-size:0.8rem;">🔄 Refresh</button>
+              <button id="exportExpensesCsvBtn" class="btn-primary" type="button" style="padding:6px 11px;font-size:0.8rem;">⬇️ Export CSV</button>
+            </div>
+          </div>
           <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:12px;">
             <div class="form-group" style="margin-bottom:0;">
               <label for="expenseFilterMonth">Select Month</label>
@@ -317,7 +321,7 @@
           <div id="expensesList"></div>
         </div>
 
-        <!-- 3. OVERALL SUMMARY KPIs -->
+        <!-- OVERALL SUMMARY KPIs -->
         <div id="expenseKpiGrid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;"></div>
       </section>
 
