@@ -592,9 +592,88 @@
   }
 
   // ===== ORDERS =====
+  let orderQueueFilter = 'all';
+
   function renderOrders() {
     const container = document.getElementById('ordersList');
+    const ridersStrip = document.getElementById('activeRidersStrip');
+    const filterBar = document.getElementById('orderQueueFilters');
     document.getElementById('orderCountBadge').textContent = currentOrders.length;
+
+    // 1. Live Multi-Rider Tracking Strip (track 5-10 active riders at a glance!)
+    if (ridersStrip) {
+      const activeDeliveries = currentOrders.filter(
+        (o) => o.delivery && o.status !== 'delivered' && o.status !== 'cancelled' && o.delivery.trackingActive !== false
+      );
+      if (activeDeliveries.length > 0) {
+        ridersStrip.style.display = 'block';
+        ridersStrip.innerHTML = `
+          <div class="card" style="background:#f0f9ff;border:1.5px solid #38bdf8;padding:12px 14px;margin-bottom:0;">
+            <div style="font-size:0.78rem;font-weight:800;color:#0369a1;text-transform:uppercase;margin-bottom:8px;">
+              🗺️ Live Active Riders (${activeDeliveries.length} on delivery)
+            </div>
+            <div style="display:flex;gap:8px;overflow-x:auto;padding-bottom:2px;">
+              ${activeDeliveries
+                .map((o) => {
+                  const d = o.delivery;
+                  const hasGps = d.riderLocation && d.riderLocation.lat;
+                  const mapLink = hasGps
+                    ? `https://maps.google.com/?q=${d.riderLocation.lat},${d.riderLocation.lng}`
+                    : '';
+                  return `
+                    <div style="background:#fff;border:1px solid #bae6fd;border-radius:10px;padding:8px 10px;min-width:195px;flex-shrink:0;font-size:0.8rem;">
+                      <div style="font-weight:800;color:var(--text);">🛵 ${escapeHtml(d.riderName)} • ${escapeHtml(o.id)}</div>
+                      <div style="font-size:0.74rem;color:var(--text-muted);margin:2px 0 6px;">
+                        ${d.pickedUpAt ? '🟢 Out for Drop' : '⏳ At Restaurant (Pickup)'}
+                      </div>
+                      <div style="display:flex;gap:6px;">
+                        ${
+                          hasGps
+                            ? `<a href="${mapLink}" target="_blank" rel="noopener" class="btn-primary" style="padding:4px 8px;font-size:0.74rem;">📍 Track Live</a>`
+                            : `<span style="font-size:0.72rem;color:#b45309;font-weight:700;">📡 Waiting GPS</span>`
+                        }
+                        <a href="tel:${escapeHtml(d.riderPhone)}" class="btn-secondary" style="padding:4px 8px;font-size:0.74rem;">📞 Call</a>
+                      </div>
+                    </div>`;
+                })
+                .join('')}
+            </div>
+          </div>`;
+      } else {
+        ridersStrip.style.display = 'none';
+      }
+    }
+
+    // 2. Order Queue Filter Pills with Live Counts
+    const counts = {
+      all: currentOrders.length,
+      pending: currentOrders.filter((o) => ['pending_payment', 'payment_qr_sent', 'paid'].includes(o.status)).length,
+      kitchen: currentOrders.filter((o) => o.status === 'preparing').length,
+      delivery: currentOrders.filter((o) => o.status === 'out_for_delivery').length,
+      delivered: currentOrders.filter((o) => o.status === 'delivered').length
+    };
+
+    if (filterBar) {
+      const pills = [
+        { k: 'all', label: `All (${counts.all})` },
+        { k: 'pending', label: `🔴 New / Pending (${counts.pending})` },
+        { k: 'kitchen', label: `👨‍🍳 In Kitchen (${counts.kitchen})` },
+        { k: 'delivery', label: `🛵 Out for Delivery (${counts.delivery})` },
+        { k: 'delivered', label: `✅ Delivered (${counts.delivered})` }
+      ];
+      filterBar.innerHTML = pills
+        .map(
+          (p) =>
+            `<button type="button" class="cat-pill ${orderQueueFilter === p.k ? 'active' : ''}" data-oqueue="${p.k}">${p.label}</button>`
+        )
+        .join('');
+      filterBar.querySelectorAll('[data-oqueue]').forEach((b) =>
+        b.addEventListener('click', () => {
+          orderQueueFilter = b.dataset.oqueue;
+          renderOrders();
+        })
+      );
+    }
 
     if (currentOrders.length === 0) {
       container.innerHTML = `
@@ -606,7 +685,20 @@
       return;
     }
 
-    container.innerHTML = currentOrders
+    const visibleOrders = currentOrders.filter((o) => {
+      if (orderQueueFilter === 'pending') return ['pending_payment', 'payment_qr_sent', 'paid'].includes(o.status);
+      if (orderQueueFilter === 'kitchen') return o.status === 'preparing';
+      if (orderQueueFilter === 'delivery') return o.status === 'out_for_delivery';
+      if (orderQueueFilter === 'delivered') return o.status === 'delivered';
+      return true;
+    });
+
+    if (visibleOrders.length === 0) {
+      container.innerHTML = `<div class="card" style="text-align:center;padding:28px 16px;color:var(--text-muted);">No orders in this queue right now.</div>`;
+      return;
+    }
+
+    container.innerHTML = visibleOrders
       .map((order) => {
         const itemsHtml = order.items
           .map(
@@ -693,13 +785,22 @@
             ${isDineIn ? '' : renderOrderDeliveryBox(order)}
 
             <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;">
-              ${
-                isKot
-                  ? `<span style="font-size:0.82rem;color:var(--text-muted);font-weight:700;">🍽️ Dine-In Kitchen Ticket — Settle bill in 🪑 Tables</span>`
-                  : `<button type="button" class="btn-whatsapp" style="width:auto;padding:9px 14px;font-size:0.86rem;" data-payqr="${escapeHtml(order.id)}">
-                      💳 Share Payment QR on WhatsApp
-                    </button>`
-              }
+              <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                ${
+                  ['pending_payment', 'payment_qr_sent', 'paid'].includes(order.status) && !isKot
+                    ? `<button type="button" class="btn-primary" style="padding:9px 14px;font-size:0.86rem;" data-send-kitchen="${escapeHtml(order.id)}">
+                        👨‍🍳 Send to Kitchen
+                      </button>`
+                    : ''
+                }
+                ${
+                  isKot
+                    ? `<span style="font-size:0.82rem;color:var(--text-muted);font-weight:700;">🍽️ Dine-In Kitchen Ticket — Settle bill in 🪑 Tables</span>`
+                    : `<button type="button" class="btn-whatsapp" style="width:auto;padding:9px 14px;font-size:0.86rem;" data-payqr="${escapeHtml(order.id)}">
+                        💳 Share Payment QR on WhatsApp
+                      </button>`
+                }
+              </div>
               <div style="display:flex;align-items:center;gap:8px;">
                 <label style="font-size:0.8rem;font-weight:700;color:var(--text-muted);white-space:nowrap;">Status:</label>
                 <select style="width:auto;padding:7px 10px;font-size:0.84rem;" data-status-order="${escapeHtml(order.id)}">
@@ -711,6 +812,24 @@
         `;
       })
       .join('');
+
+    container.querySelectorAll('[data-send-kitchen]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const orderId = btn.dataset.sendKitchen;
+        try {
+          const res = await api(`/api/orders/${encodeURIComponent(orderId)}`, {
+            method: 'PATCH',
+            body: JSON.stringify({ status: 'preparing' })
+          });
+          const idx = currentOrders.findIndex((o) => o.id === orderId);
+          if (idx >= 0) currentOrders[idx] = res.order;
+          renderOrders();
+          showToast(`👨‍🍳 ${orderId} sent to Kitchen & riders alerted!`);
+        } catch (err) {
+          alert(err.message);
+        }
+      });
+    });
 
     container.querySelectorAll('[data-broadcast-btn]').forEach((btn) => {
       btn.addEventListener('click', async () => {
