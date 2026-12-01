@@ -71,21 +71,70 @@
       <div class="admin-nav-slider">
         <button id="tabSlideLeft" class="slider-arrow" type="button" aria-label="Scroll tabs left">‹</button>
         <div id="adminNavTrack" class="admin-nav-inner">
-          <button class="tab-btn active" data-tab="orders">📦 Live Orders (<span id="orderCountBadge">0</span>)</button>
+          <button class="tab-btn active" data-tab="orders">📦 Orders (<span id="orderCountBadge">0</span>)</button>
           <button class="tab-btn" data-tab="tables">🪑 Tables (<span id="occupiedTablesBadge">0</span>)</button>
-          <button class="tab-btn" data-tab="riders">🛵 Riders (<span id="riderCountBadge">0</span>)</button>
-          <button class="tab-btn" data-tab="sales">📊 Daily Sales</button>
           <button class="tab-btn" data-tab="expenses">💸 Expenses</button>
-          <button class="tab-btn" data-tab="customers">👥 Customers (<span id="customerCountBadge">0</span>)</button>
-          <button class="tab-btn" data-tab="qr">📱 Menu QR Code</button>
-          <button class="tab-btn" data-tab="menu">🍔 Menu Manager</button>
-          <button class="tab-btn" data-tab="settings">⚙️ Settings &amp; Payment QR</button>
+          <button class="tab-btn" data-tab="report">📊 Report</button>
         </div>
         <button id="tabSlideRight" class="slider-arrow" type="button" aria-label="Scroll tabs right">›</button>
       </div>
     </nav>
 
     <main class="admin-container">
+      <!-- Back to Reports Bar (shown when inside a Report sub-page) -->
+      <div id="reportBackBar" style="display:none;margin-bottom:14px;">
+        <button type="button" id="backToReportBtn" class="btn-secondary" style="padding:8px 14px;font-size:0.86rem;">
+          ← Back to Reports
+        </button>
+      </div>
+
+      <!-- TAB: REPORT & MANAGEMENT HUB -->
+      <section id="tab-report" class="tab-panel" style="display:none;">
+        <h2 style="font-family:'Playfair Display',Georgia,serif;font-size:1.28rem;margin-bottom:14px;">📊 Reports &amp; Restaurant Management</h2>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;">
+          <button type="button" class="card" data-report-nav="sales" style="text-align:left;margin-bottom:0;cursor:pointer;border:1.5px solid var(--border);">
+            <div style="font-size:1.8rem;margin-bottom:6px;">📊</div>
+            <div style="font-weight:800;font-size:0.98rem;color:var(--text);">Daily Sales</div>
+            <div style="font-size:0.78rem;color:var(--text-muted);margin-top:3px;">Day-by-day revenue &amp; Excel CSV</div>
+          </button>
+
+          <button type="button" class="card" data-report-nav="expenses" style="text-align:left;margin-bottom:0;cursor:pointer;border:1.5px solid var(--border);">
+            <div style="font-size:1.8rem;margin-bottom:6px;">💸</div>
+            <div style="font-weight:800;font-size:0.98rem;color:var(--text);">Previous Expenses</div>
+            <div style="font-size:0.78rem;color:var(--text-muted);margin-top:3px;">Monthly Staff, Grocery &amp; Veg filter</div>
+          </button>
+
+          <button type="button" class="card" data-report-nav="customers" style="text-align:left;margin-bottom:0;cursor:pointer;border:1.5px solid var(--border);">
+            <div style="font-size:1.8rem;margin-bottom:6px;">👥</div>
+            <div style="font-weight:800;font-size:0.98rem;color:var(--text);">Customer Details (<span id="customerCountBadge">0</span>)</div>
+            <div style="font-size:0.78rem;color:var(--text-muted);margin-top:3px;">Name, mobile, address &amp; GPS</div>
+          </button>
+
+          <button type="button" class="card" data-report-nav="riders" style="text-align:left;margin-bottom:0;cursor:pointer;border:1.5px solid var(--border);">
+            <div style="font-size:1.8rem;margin-bottom:6px;">🛵</div>
+            <div style="font-weight:800;font-size:0.98rem;color:var(--text);">Rider Registration (<span id="riderCountBadge">0</span>)</div>
+            <div style="font-size:0.78rem;color:var(--text-muted);margin-top:3px;">Add riders, deliveries &amp; payouts</div>
+          </button>
+
+          <button type="button" class="card" data-report-nav="menu" style="text-align:left;margin-bottom:0;cursor:pointer;border:1.5px solid var(--border);">
+            <div style="font-size:1.8rem;margin-bottom:6px;">🍔</div>
+            <div style="font-weight:800;font-size:0.98rem;color:var(--text);">Menu Management</div>
+            <div style="font-size:0.78rem;color:var(--text-muted);margin-top:3px;">Add/edit dishes &amp; stock status</div>
+          </button>
+
+          <button type="button" class="card" data-report-nav="qr" style="text-align:left;margin-bottom:0;cursor:pointer;border:1.5px solid var(--border);">
+            <div style="font-size:1.8rem;margin-bottom:6px;">📱</div>
+            <div style="font-weight:800;font-size:0.98rem;color:var(--text);">Menu QR Code</div>
+            <div style="font-size:0.78rem;color:var(--text-muted);margin-top:3px;">Download &amp; print table standee</div>
+          </button>
+
+          <button type="button" class="card" data-report-nav="settings" style="text-align:left;margin-bottom:0;cursor:pointer;border:1.5px solid var(--border);">
+            <div style="font-size:1.8rem;margin-bottom:6px;">⚙️</div>
+            <div style="font-weight:800;font-size:0.98rem;color:var(--text);">Settings &amp; Payment QR</div>
+            <div style="font-size:0.78rem;color:var(--text-muted);margin-top:3px;">WhatsApp, UPI ID, PIN &amp; store info</div>
+          </button>
+        </div>
+      </section>
       <!-- TAB 1: ORDERS -->
       <section id="tab-orders" class="tab-panel">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;flex-wrap:wrap;gap:10px;">

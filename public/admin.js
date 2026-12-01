@@ -485,19 +485,40 @@
     }, { passive: false });
   }
 
+  function openAdminSection(tabName, fromReport = false) {
+    document.querySelectorAll('.tab-panel').forEach((p) => (p.style.display = 'none'));
+    const targetPanel = document.getElementById(`tab-${tabName}`);
+    if (targetPanel) targetPanel.style.display = 'block';
+
+    const backBar = document.getElementById('reportBackBar');
+    if (backBar) backBar.style.display = fromReport ? 'block' : 'none';
+
+    document.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('active'));
+    const activeTabKey = fromReport ? 'report' : tabName;
+    const tabBtn = document.querySelector(`.tab-btn[data-tab="${activeTabKey}"]`);
+    if (tabBtn) {
+      tabBtn.classList.add('active');
+      tabBtn.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+    }
+
+    if (tabName === 'qr') renderMenuQr();
+    if (tabName === 'tables') {
+      selectedTableNo = '';
+      renderTables();
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
   document.querySelectorAll('.tab-btn').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      document.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('active'));
-      document.querySelectorAll('.tab-panel').forEach((p) => (p.style.display = 'none'));
-      btn.classList.add('active');
-      btn.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
-      document.getElementById(`tab-${btn.dataset.tab}`).style.display = 'block';
-      if (btn.dataset.tab === 'qr') renderMenuQr();
-      if (btn.dataset.tab === 'tables') {
-        selectedTableNo = '';
-        renderTables();
-      }
-    });
+    btn.addEventListener('click', () => openAdminSection(btn.dataset.tab, false));
+  });
+
+  document.querySelectorAll('[data-report-nav]').forEach((cardBtn) => {
+    cardBtn.addEventListener('click', () => openAdminSection(cardBtn.dataset.reportNav, true));
+  });
+
+  document.getElementById('backToReportBtn')?.addEventListener('click', () => {
+    openAdminSection('report', false);
   });
 
   // Load config + orders + sales + customers + riders + expenses + tables + network info
