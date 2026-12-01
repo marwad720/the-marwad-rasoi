@@ -421,7 +421,15 @@
         </div>
 
         <div class="card">
-          <h2 style="font-size:1.1rem;margin-bottom:12px;">Current Menu Items</h2>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
+            <h2 style="font-size:1.1rem;">Current Menu Items (<span id="adminMenuCount">0</span>)</h2>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;flex:1;max-width:440px;">
+              <input type="search" id="adminMenuSearch" placeholder="Search dish to edit or mark unavailable..." style="flex:1;min-width:160px;padding:7px 11px;font-size:0.86rem;" />
+              <select id="adminMenuCatFilter" style="width:auto;padding:7px 10px;font-size:0.84rem;">
+                <option value="All">All Categories</option>
+              </select>
+            </div>
+          </div>
           <div id="adminMenuList"></div>
         </div>
       </section>
@@ -501,6 +509,69 @@
         </div>
       </section>
     </main>
+  </div>
+
+  <!-- Edit Menu Item Modal -->
+  <div id="editMenuModal" class="modal-backdrop">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h2>✏️ Edit Menu Item</h2>
+        <button id="closeEditMenuBtn" class="btn-close" type="button">✕</button>
+      </div>
+      <div class="modal-body">
+        <form id="editMenuForm">
+          <input type="hidden" id="emId" />
+          <div class="grid-2">
+            <div class="form-group">
+              <label>Dish Name *</label>
+              <input type="text" id="emName" required />
+            </div>
+            <div class="form-group">
+              <label>Category *</label>
+              <input type="text" id="emCategory" required />
+            </div>
+            <div class="form-group">
+              <label>Price (₹) *</label>
+              <input type="number" id="emPrice" required min="0" step="1" />
+            </div>
+            <div class="form-group">
+              <label>Food Type</label>
+              <select id="emVeg">
+                <option value="true">🟢 Vegetarian</option>
+                <option value="false">🔴 Non-Vegetarian</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>Availability</label>
+              <select id="emAvailable">
+                <option value="true">✅ Available</option>
+                <option value="false">🚫 Not Available (Sold Out)</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>Bestseller Badge</label>
+              <select id="emBestseller">
+                <option value="false">No</option>
+                <option value="true">★ Yes (Bestseller)</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>Emoji Icon</label>
+              <input type="text" id="emEmoji" maxlength="4" />
+            </div>
+            <div class="form-group">
+              <label>Image URL (optional)</label>
+              <input type="url" id="emImageUrl" placeholder="https://..." />
+            </div>
+          </div>
+          <div class="form-group">
+            <label>Description</label>
+            <input type="text" id="emDesc" />
+          </div>
+          <button type="submit" class="btn-primary" style="width:100%;">💾 Save Changes</button>
+        </form>
+      </div>
+    </div>
   </div>
 
   <!-- Payment QR Share Modal -->

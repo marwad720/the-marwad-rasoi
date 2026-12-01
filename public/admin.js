@@ -1955,32 +1955,112 @@
   });
 
   // ===== MENU MANAGER =====
+  const editMenuModal = document.getElementById('editMenuModal');
+  document.getElementById('closeEditMenuBtn')?.addEventListener('click', () => editMenuModal?.classList.remove('open'));
+  editMenuModal?.addEventListener('click', (e) => {
+    if (e.target === editMenuModal) editMenuModal.classList.remove('open');
+  });
+
+  function openEditMenuModal(item) {
+    if (!editMenuModal || !item) return;
+    document.getElementById('emId').value = item.id;
+    document.getElementById('emName').value = item.name || '';
+    document.getElementById('emCategory').value = item.category || '';
+    document.getElementById('emPrice').value = item.price ?? 0;
+    document.getElementById('emVeg').value = item.isVeg !== false ? 'true' : 'false';
+    document.getElementById('emAvailable').value = item.available !== false ? 'true' : 'false';
+    document.getElementById('emBestseller').value = item.bestseller ? 'true' : 'false';
+    document.getElementById('emEmoji').value = item.emoji || '🍽️';
+    document.getElementById('emImageUrl').value = item.imageUrl || '';
+    document.getElementById('emDesc').value = item.description || '';
+    editMenuModal.classList.add('open');
+  }
+
+  document.getElementById('editMenuForm')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const id = document.getElementById('emId').value;
+    const payload = {
+      name: document.getElementById('emName').value.trim(),
+      category: document.getElementById('emCategory').value.trim(),
+      price: Number(document.getElementById('emPrice').value) || 0,
+      isVeg: document.getElementById('emVeg').value === 'true',
+      available: document.getElementById('emAvailable').value === 'true',
+      bestseller: document.getElementById('emBestseller').value === 'true',
+      emoji: document.getElementById('emEmoji').value.trim() || '🍽️',
+      imageUrl: document.getElementById('emImageUrl').value.trim(),
+      description: document.getElementById('emDesc').value.trim()
+    };
+    try {
+      const res = await api(`/api/menu/${encodeURIComponent(id)}`, {
+        method: 'PUT',
+        body: JSON.stringify(payload)
+      });
+      const idx = currentMenu.findIndex((m) => m.id === id);
+      if (idx >= 0) currentMenu[idx] = res.item;
+      editMenuModal.classList.remove('open');
+      renderAdminMenu();
+      renderTables();
+      showToast(`Saved changes to ${res.item.name}!`);
+    } catch (err) {
+      alert(err.message);
+    }
+  });
+
+  document.getElementById('adminMenuSearch')?.addEventListener('input', renderAdminMenu);
+  document.getElementById('adminMenuCatFilter')?.addEventListener('change', renderAdminMenu);
+
   function renderAdminMenu() {
     const list = document.getElementById('adminMenuList');
+    const countEl = document.getElementById('adminMenuCount');
+    const catFilterEl = document.getElementById('adminMenuCatFilter');
+    if (countEl) countEl.textContent = currentMenu.length;
+
+    if (catFilterEl) {
+      const prevVal = catFilterEl.value || 'All';
+      const cats = ['All', ...new Set(currentMenu.map((m) => m.category))];
+      catFilterEl.innerHTML = cats
+        .map((c) => `<option value="${escapeHtml(c)}" ${c === prevVal ? 'selected' : ''}>${escapeHtml(c === 'All' ? 'All Categories' : c)}</option>`)
+        .join('');
+    }
+
     if (currentMenu.length === 0) {
       list.innerHTML = '<p style="color:var(--text-muted);">No dishes yet. Add one above!</p>';
       return;
     }
 
-    list.innerHTML = currentMenu
+    const q = (document.getElementById('adminMenuSearch')?.value || '').trim().toLowerCase();
+    const catSel = catFilterEl?.value || 'All';
+    const filtered = currentMenu.filter((m) => {
+      if (catSel !== 'All' && m.category !== catSel) return false;
+      if (q && !m.name.toLowerCase().includes(q) && !String(m.description || '').toLowerCase().includes(q)) return false;
+      return true;
+    });
+
+    if (filtered.length === 0) {
+      list.innerHTML = '<p style="color:var(--text-muted);text-align:center;padding:20px 0;">No dishes match your search.</p>';
+      return;
+    }
+
+    list.innerHTML = filtered
       .map(
         (item) => `
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--border);flex-wrap:wrap;">
-        <div style="display:flex;align-items:center;gap:10px;min-width:200px;flex:1;">
-          <span style="font-size:1.5rem;">${escapeHtml(item.emoji || '🍽️')}</span>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 0;border-bottom:1px solid var(--border);flex-wrap:wrap;">
+        <div style="display:flex;align-items:center;gap:10px;min-width:190px;flex:1;">
+          <span style="font-size:1.45rem;">${escapeHtml(item.emoji || '🍽️')}</span>
           <div>
-            <div style="font-weight:700;display:flex;align-items:center;gap:6px;">
+            <div style="font-weight:700;display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
               <span class="diet-icon ${item.isVeg ? '' : 'nonveg'}"></span>
-              ${escapeHtml(item.name)}
-              <span style="font-size:0.75rem;color:var(--text-muted);font-weight:500;">(${escapeHtml(item.category)})</span>
+              <span>${escapeHtml(item.name)}</span>
+              <span style="font-size:0.74rem;color:var(--text-muted);font-weight:500;">(${escapeHtml(item.category)})</span>
             </div>
-            <div style="font-size:0.84rem;color:var(--text-muted);">${formatMoney(item.price)}</div>
+            <div style="font-size:0.84rem;color:var(--text-muted);">${formatMoney(item.price)} ${item.description ? '• ' + escapeHtml(item.description) : ''}</div>
           </div>
         </div>
-        <div style="display:flex;gap:8px;align-items:center;">
-          <button type="button" class="btn-secondary" style="padding:6px 10px;font-size:0.8rem;" data-toggle-avail="${escapeHtml(item.id)}">
-            ${item.available ? '✅ In Stock' : '🚫 Sold Out'}
+        <div style="display:flex;gap:7px;align-items:center;flex-wrap:wrap;">
+          <button type="button" style="padding:6px 10px;font-size:0.78rem;border-radius:9px;font-weight:700;background:${item.available !== false ? '#dcfce7' : '#fee2e2'};color:${item.available !== false ? '#166534' : '#991b1b'};border:1px solid ${item.available !== false ? '#86efac' : '#fca5a5'};" data-toggle-avail="${escapeHtml(item.id)}">
+            ${item.available !== false ? '✅ Available' : '🚫 Not Available'}
           </button>
+          <button type="button" class="btn-secondary" style="padding:6px 10px;font-size:0.78rem;" data-edit-item="${escapeHtml(item.id)}">✏️ Edit</button>
           <button type="button" class="btn-danger" data-del-item="${escapeHtml(item.id)}">Delete</button>
         </div>
       </div>
@@ -1995,14 +2075,22 @@
         try {
           const res = await api(`/api/menu/${encodeURIComponent(item.id)}`, {
             method: 'PUT',
-            body: JSON.stringify({ available: !item.available })
+            body: JSON.stringify({ available: item.available === false })
           });
           item.available = res.item.available;
           renderAdminMenu();
-          showToast(`${item.name} marked ${item.available ? 'In Stock' : 'Sold Out'}`);
+          renderTables();
+          showToast(`${item.name} marked ${item.available ? 'Available' : 'Not Available'}`);
         } catch (err) {
           alert(err.message);
         }
+      });
+    });
+
+    list.querySelectorAll('[data-edit-item]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const item = currentMenu.find((m) => m.id === btn.dataset.editItem);
+        if (item) openEditMenuModal(item);
       });
     });
 
@@ -2014,6 +2102,7 @@
           await api(`/api/menu/${encodeURIComponent(id)}`, { method: 'DELETE' });
           currentMenu = currentMenu.filter((m) => m.id !== id);
           renderAdminMenu();
+          renderTables();
           showToast('Dish deleted');
         } catch (err) {
           alert(err.message);
