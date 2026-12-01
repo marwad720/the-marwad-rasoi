@@ -343,13 +343,30 @@
       <!-- TAB 2: MENU QR CODE -->
       <section id="tab-qr" class="tab-panel" style="display:none;">
         <div class="card">
-          <h2 style="font-size:1.15rem;margin-bottom:6px;">Customer Digital Menu QR Code</h2>
-          <p style="font-size:0.88rem;color:var(--text-muted);margin-bottom:14px;">
-            Customers scan this QR code with their phone camera to open your digital menu and place orders on WhatsApp.
+          <h2 style="font-size:1.15rem;margin-bottom:6px;">📱 Online Delivery &amp; Table Dine-In QR Codes</h2>
+          <p style="font-size:0.86rem;color:var(--text-muted);margin-bottom:14px;">
+            Pick <strong>Online Delivery QR</strong> (for home delivery with ₹50 charge &amp; riders) or any <strong>Table 1–10 QR</strong> (for Dine-In tables with ₹0 delivery &amp; no riders).
           </p>
 
           <div class="form-group">
-            <label for="qrUrlInput">Public Menu URL encoded in QR Code</label>
+            <label for="qrModeSelect">Select QR Code Type (Delivery or Table 1–10)</label>
+            <select id="qrModeSelect" style="font-weight:700;">
+              <option value="delivery">🛵 Online Delivery QR (₹50 Delivery Charge + Riders)</option>
+              <option value="1">🪑 Table 1 QR (Dine-In • ₹0 Delivery)</option>
+              <option value="2">🪑 Table 2 QR (Dine-In • ₹0 Delivery)</option>
+              <option value="3">🪑 Table 3 QR (Dine-In • ₹0 Delivery)</option>
+              <option value="4">🪑 Table 4 QR (Dine-In • ₹0 Delivery)</option>
+              <option value="5">🪑 Table 5 QR (Dine-In • ₹0 Delivery)</option>
+              <option value="6">🪑 Table 6 QR (Dine-In • ₹0 Delivery)</option>
+              <option value="7">🪑 Table 7 QR (Dine-In • ₹0 Delivery)</option>
+              <option value="8">🪑 Table 8 QR (Dine-In • ₹0 Delivery)</option>
+              <option value="9">🪑 Table 9 QR (Dine-In • ₹0 Delivery)</option>
+              <option value="10">🪑 Table 10 QR (Dine-In • ₹0 Delivery)</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label for="qrUrlInput">Base Public Menu URL</label>
             <div style="display:flex;gap:8px;">
               <input type="url" id="qrUrlInput" placeholder="https://your-restaurant.netlify.app" />
               <button type="button" id="regenerateQrBtn" class="btn-primary" style="white-space:nowrap;">Save &amp; Update QR</button>

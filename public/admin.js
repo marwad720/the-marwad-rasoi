@@ -1951,17 +1951,28 @@
   }
 
   function renderMenuQr() {
-    const url = document.getElementById('qrUrlInput').value.trim() || location.origin;
+    const baseUrl = (document.getElementById('qrUrlInput').value.trim() || location.origin).replace(/\/+$/, '');
+    const mode = document.getElementById('qrModeSelect')?.value || 'delivery';
+    const isTableQr = mode !== 'delivery';
+    const url = isTableQr ? `${baseUrl}/?table=${encodeURIComponent(mode)}` : baseUrl;
+
     const canvas = document.getElementById('menuQrCanvas');
     const alertBox = document.getElementById('qrAccessAlert');
+    const standeeTagline = document.getElementById('standeeTagline');
 
-    if (isLocalOrPrivateUrl(url)) {
+    if (standeeTagline) {
+      standeeTagline.innerHTML = isTableQr
+        ? `<strong style="color:#fde68a;font-size:1rem;">🪑 TABLE ${escapeHtml(mode)} — SCAN FOR DINE-IN MENU</strong>`
+        : escapeHtml(currentSettings.tagline || '🛵 Scan for Online Delivery Menu');
+    }
+
+    if (isLocalOrPrivateUrl(baseUrl)) {
       alertBox.innerHTML = `
         <div style="background:#fef3c7;border:1px solid #f59e0b;color:#92400e;border-radius:10px;padding:10px 12px;font-size:0.83rem;">
           ⚠️ <strong>Wi-Fi Only URL:</strong> Customers <strong>outside your restaurant</strong> (on 4G/5G mobile data) cannot open <code>${escapeHtml(url)}</code>.<br/>
           <strong>To make it work anywhere in the world (FREE):</strong> Drag &amp; drop the <code>public</code> folder onto <a href="https://app.netlify.com/drop" target="_blank" rel="noopener" style="font-weight:700;text-decoration:underline;">app.netlify.com/drop</a> (or deploy to Render.com), then paste your <code>https://...</code> URL above and click <strong>Save &amp; Update QR</strong>!
         </div>`;
-    } else if (!url.startsWith('https://')) {
+    } else if (!baseUrl.startsWith('https://')) {
       alertBox.innerHTML = `
         <div style="background:#fef3c7;border:1px solid #f59e0b;color:#92400e;border-radius:10px;padding:10px 12px;font-size:0.83rem;">
           ⚠️ <strong>Use HTTPS:</strong> Mobile browsers require <code>https://</code> for automatic GPS location capture.
@@ -1969,7 +1980,7 @@
     } else {
       alertBox.innerHTML = `
         <div style="background:#f0fdf4;border:1px solid #86efac;color:#166534;border-radius:10px;padding:10px 12px;font-size:0.83rem;">
-          🌐 <strong>Public HTTPS QR Ready!</strong> Anyone can scan this QR code from anywhere (inside or outside the restaurant on 4G/5G) and share their live GPS location.
+          ${isTableQr ? `🪑 <strong>Table ${escapeHtml(mode)} Dine-In QR Ready!</strong> ₹0 delivery fee &amp; no rider details.` : `🛵 <strong>Online Delivery QR Ready!</strong> Includes ₹50 delivery charge, customer GPS location &amp; rider dispatch.`}
         </div>`;
     }
 
@@ -1980,6 +1991,8 @@
       showToast('URL too long for QR code');
     }
   }
+
+  document.getElementById('qrModeSelect')?.addEventListener('change', renderMenuQr);
 
   document.getElementById('regenerateQrBtn').addEventListener('click', async () => {
     const url = document.getElementById('qrUrlInput').value.trim();
@@ -2000,9 +2013,10 @@
 
   document.getElementById('downloadMenuQrBtn').addEventListener('click', () => {
     const canvas = document.getElementById('menuQrCanvas');
+    const mode = document.getElementById('qrModeSelect')?.value || 'delivery';
     const a = document.createElement('a');
     a.href = canvas.toDataURL('image/png');
-    a.download = 'restaurant-menu-qr.png';
+    a.download = mode === 'delivery' ? 'the-marwad-rasoi-online-delivery-qr.png' : `the-marwad-rasoi-table-${mode}-qr.png`;
     a.click();
   });
 
