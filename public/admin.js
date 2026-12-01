@@ -1057,6 +1057,8 @@
           .join('')
       : `<p style="text-align:center;color:var(--text-muted);padding:24px 0;">No items found.</p>`;
 
+    const unsentCount = (activeTable.items || []).reduce((s, i) => s + Math.max(0, Number(i.qty || 0) - Number(i.sentQty || 0)), 0);
+
     const orderedSummaryHtml =
       activeTable.items && activeTable.items.length > 0
         ? `
@@ -1066,26 +1068,37 @@
               <strong style="font-size:1.1rem;color:var(--primary);">${formatMoney(activeTable.subtotal)}</strong>
             </div>
             ${activeTable.items
-              .map(
-                (i) => `
+              .map((i) => {
+                const sent = Number(i.sentQty || 0);
+                const pending = Math.max(0, Number(i.qty || 0) - sent);
+                const statusTag =
+                  pending === 0
+                    ? `<span style="font-size:0.7rem;background:#dcfce7;color:#166534;padding:1px 6px;border-radius:999px;margin-left:5px;font-weight:700;">✓ Kitchen</span>`
+                    : `<span style="font-size:0.7rem;background:#ffedd5;color:#c2410c;padding:1px 6px;border-radius:999px;margin-left:5px;font-weight:700;">+${pending} New</span>`;
+                return `
               <div style="display:flex;justify-content:space-between;align-items:center;font-size:0.84rem;padding:4px 0;border-bottom:1px dashed #e6cfa0;">
-                <span>${escapeHtml(i.name)} × <strong>${i.qty}</strong></span>
+                <span>${escapeHtml(i.name)} × <strong>${i.qty}</strong>${statusTag}</span>
                 <div style="display:flex;align-items:center;gap:8px;">
                   <strong>${formatMoney(i.price * i.qty)}</strong>
                   <button type="button" data-w-rem="${escapeHtml(i.id)}" style="color:var(--nonveg);font-weight:800;font-size:0.82rem;">✕</button>
                 </div>
-              </div>`
-              )
+              </div>`;
+              })
               .join('')}
-            <div style="display:flex;gap:8px;align-items:center;justify-content:flex-end;margin-top:10px;flex-wrap:wrap;">
-              <select id="tablePayMode" style="width:auto;padding:7px 10px;font-size:0.84rem;">
-                <option value="Cash">💵 Cash</option>
-                <option value="UPI">📱 UPI</option>
-                <option value="Card">💳 Card</option>
-              </select>
-              <button type="button" id="settleTableBtn" class="btn-whatsapp" style="width:auto;padding:9px 15px;font-size:0.86rem;">
-                ✅ Settle Bill (${formatMoney(activeTable.subtotal)})
+            <div style="display:flex;gap:8px;align-items:center;justify-content:space-between;margin-top:10px;flex-wrap:wrap;">
+              <button type="button" id="sendKitchenBtn" class="btn-primary" style="padding:9px 14px;font-size:0.86rem;${unsentCount === 0 ? 'opacity:0.65;' : ''}">
+                ${unsentCount > 0 ? `👨‍🍳 Send ${unsentCount} to Kitchen` : '✅ All Sent to Kitchen'}
               </button>
+              <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                <select id="tablePayMode" style="width:auto;padding:7px 10px;font-size:0.84rem;">
+                  <option value="Cash">💵 Cash</option>
+                  <option value="UPI">📱 UPI</option>
+                  <option value="Card">💳 Card</option>
+                </select>
+                <button type="button" id="settleTableBtn" class="btn-whatsapp" style="width:auto;padding:9px 15px;font-size:0.86rem;">
+                  ✅ Settle Bill (${formatMoney(activeTable.subtotal)})
+                </button>
+              </div>
             </div>
           </div>`
         : '';
@@ -1156,6 +1169,28 @@
     panel.querySelectorAll('[data-w-rem]').forEach((b) =>
       b.addEventListener('click', () => sendWaiterAction({ action: 'remove', itemId: b.dataset.wRem }))
     );
+
+    document.getElementById('sendKitchenBtn')?.addEventListener('click', async () => {
+      try {
+        const res = await api(`/api/tables/${encodeURIComponent(activeTable.tableNo)}/send-kitchen`, {
+          method: 'POST',
+          body: JSON.stringify({})
+        });
+        const idx = currentTables.findIndex((t) => String(t.tableNo) === String(activeTable.tableNo));
+        if (idx >= 0) currentTables[idx] = res.table;
+        renderTables();
+        api(`/api/orders?_t=${Date.now()}`, { cache: 'no-store' })
+          .then((r) => {
+            currentOrders = r.orders || [];
+            currentOrders.forEach((o) => knownOrderIds.add(o.id));
+            renderOrders();
+          })
+          .catch(() => {});
+        showToast(`👨‍🍳 Sent to Kitchen (${res.kotOrder.id})!`);
+      } catch (err) {
+        showToast(err.message);
+      }
+    });
 
     document.getElementById('settleTableBtn')?.addEventListener('click', async () => {
       const mode = document.getElementById('tablePayMode').value;
