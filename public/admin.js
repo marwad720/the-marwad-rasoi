@@ -11,7 +11,9 @@
   let currentExpenses = [];
   let currentExpenseSummary = null;
   let currentTables = [];
-  let selectedTableNo = '1';
+  let selectedTableNo = '';
+  let waiterMenuSearch = '';
+  let waiterMenuCat = 'All';
   let pendingQrDataUrl = null; // tracks uploaded Payment QR in settings
   let activePayQrDataUrl = ''; // tracks current order payment QR for download
 
@@ -391,6 +393,38 @@
     pinInput.value = '';
   });
 
+  function updateOnlineToggleUI() {
+    const btn = document.getElementById('onlineToggleBtn');
+    if (!btn) return;
+    const isOnline = currentSettings.isOnline !== false;
+    if (isOnline) {
+      btn.textContent = '🟢 Store: ONLINE';
+      btn.style.background = '#15803d';
+      btn.style.borderColor = '#4ade80';
+      btn.style.color = '#fff';
+    } else {
+      btn.textContent = '🔴 Store: OFFLINE';
+      btn.style.background = '#b91c1c';
+      btn.style.borderColor = '#f87171';
+      btn.style.color = '#fff';
+    }
+  }
+
+  document.getElementById('onlineToggleBtn')?.addEventListener('click', async () => {
+    const nextOnline = currentSettings.isOnline === false;
+    try {
+      const res = await api('/api/settings', {
+        method: 'PUT',
+        body: JSON.stringify({ isOnline: nextOnline })
+      });
+      currentSettings = res.settings;
+      updateOnlineToggleUI();
+      showToast(nextOnline ? '🟢 Restaurant is now ONLINE for customers!' : '🔴 Restaurant is now OFFLINE — customers see Closed banner');
+    } catch (err) {
+      alert(err.message);
+    }
+  });
+
   document.getElementById('soundToggleBtn').addEventListener('click', (e) => {
     alarmEnabled = !alarmEnabled;
     e.target.textContent = alarmEnabled ? '🔊 Alarm: ON' : '🔇 Alarm: OFF';
@@ -459,6 +493,10 @@
       btn.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
       document.getElementById(`tab-${btn.dataset.tab}`).style.display = 'block';
       if (btn.dataset.tab === 'qr') renderMenuQr();
+      if (btn.dataset.tab === 'tables') {
+        selectedTableNo = '';
+        renderTables();
+      }
     });
   });
 
@@ -491,6 +529,7 @@
     }
 
     document.getElementById('dashRestName').textContent = currentSettings.restaurantName || 'Restaurant';
+    updateOnlineToggleUI();
     document.getElementById('standeeRestName').textContent = currentSettings.restaurantName || 'Restaurant';
     document.getElementById('standeeTagline').textContent = currentSettings.tagline || 'Scan for Digital Menu & WhatsApp Order';
 
@@ -892,8 +931,9 @@
     `;
   }
 
-  // ===== SYNCED DINE-IN TABLES (WAITER + CUSTOMER QR) =====
+  // ===== SIMPLE WAITER TABLES POS (ONLY TABLES -> TAP TABLE -> SIMPLE MENU) =====
   function renderTables() {
+    const gridView = document.getElementById('tablesGridView');
     const grid = document.getElementById('tablesGrid');
     const panel = document.getElementById('selectedTablePanel');
     const badge = document.getElementById('occupiedTablesBadge');
@@ -902,122 +942,141 @@
     const occupiedCount = currentTables.filter((t) => t.status === 'occupied' || (t.items && t.items.length > 0)).length;
     if (badge) badge.textContent = occupiedCount;
 
-    grid.innerHTML = currentTables
-      .map((t) => {
-        const isOcc = t.status === 'occupied' || (t.items && t.items.length > 0);
-        const isSel = String(t.tableNo) === String(selectedTableNo);
-        return `
-          <button type="button" data-select-table="${escapeHtml(t.tableNo)}"
-            style="text-align:left;padding:12px;border-radius:12px;border:2px solid ${isSel ? 'var(--primary)' : isOcc ? '#fb923c' : 'var(--border)'};background:${isOcc ? '#fff7ed' : '#fff'};box-shadow:var(--shadow-sm);">
-            <div style="font-weight:900;font-size:1rem;color:var(--text);">🪑 Table ${escapeHtml(t.tableNo)}</div>
-            <div style="font-size:0.78rem;font-weight:700;margin-top:4px;color:${isOcc ? '#c2410c' : 'var(--veg)'};">
-              ${isOcc ? `🟠 Occupied • ${formatMoney(t.subtotal)}` : '🟢 Available'}
-            </div>
-            <div style="font-size:0.72rem;color:var(--text-muted);margin-top:2px;">
-              ${isOcc ? `${t.items.reduce((s, i) => s + Number(i.qty || 0), 0)} items` : 'Tap to open'}
-            </div>
-          </button>`;
-      })
-      .join('');
-
-    grid.querySelectorAll('[data-select-table]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        selectedTableNo = btn.dataset.selectTable;
-        renderTables();
-      });
-    });
-
-    const activeTable = currentTables.find((t) => String(t.tableNo) === String(selectedTableNo)) || currentTables[0];
-    if (!activeTable) {
+    // Screen 1: Show ONLY Tables Grid when no table is selected
+    if (!selectedTableNo) {
+      if (gridView) gridView.style.display = 'block';
       panel.style.display = 'none';
+      grid.innerHTML = currentTables
+        .map((t) => {
+          const isOcc = t.status === 'occupied' || (t.items && t.items.length > 0);
+          const qtySum = (t.items || []).reduce((s, i) => s + Number(i.qty || 0), 0);
+          return `
+            <button type="button" data-select-table="${escapeHtml(t.tableNo)}"
+              style="text-align:center;padding:18px 12px;border-radius:16px;border:2px solid ${isOcc ? '#fb923c' : 'var(--border)'};background:${isOcc ? '#fff7ed' : '#fff'};box-shadow:var(--shadow-sm);">
+              <div style="font-size:1.55rem;margin-bottom:4px;">🪑</div>
+              <div style="font-weight:900;font-size:1.05rem;color:var(--text);">Table ${escapeHtml(t.tableNo)}</div>
+              <div style="font-size:0.82rem;font-weight:800;margin-top:5px;color:${isOcc ? '#c2410c' : 'var(--veg)'};">
+                ${isOcc ? formatMoney(t.subtotal) : 'Available'}
+              </div>
+              ${isOcc ? `<div style="font-size:0.72rem;color:var(--text-muted);margin-top:2px;">${qtySum} items</div>` : ''}
+            </button>`;
+        })
+        .join('');
+
+      grid.querySelectorAll('[data-select-table]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          selectedTableNo = btn.dataset.selectTable;
+          waiterMenuSearch = '';
+          waiterMenuCat = 'All';
+          renderTables();
+        });
+      });
       return;
     }
-    selectedTableNo = String(activeTable.tableNo);
+
+    // Screen 2: Selected Table -> Simple Menu List + Live Synced Table Bill
+    const activeTable = currentTables.find((t) => String(t.tableNo) === String(selectedTableNo));
+    if (!activeTable) {
+      selectedTableNo = '';
+      renderTables();
+      return;
+    }
+
+    if (gridView) gridView.style.display = 'none';
     panel.style.display = 'block';
 
-    const menuOpts = currentMenu
-      .filter((m) => m.available !== false)
-      .map((m) => `<option value="${escapeHtml(m.id)}">${escapeHtml(m.name)} — ${formatMoney(m.price)}</option>`)
+    const qtyById = new Map();
+    (activeTable.items || []).forEach((i) => qtyById.set(i.id, Number(i.qty || 0)));
+
+    const availMenu = currentMenu.filter((m) => m.available !== false);
+    const cats = ['All', ...new Set(availMenu.map((m) => m.category))];
+    const q = waiterMenuSearch.trim().toLowerCase();
+    const filteredMenu = availMenu.filter((m) => {
+      if (waiterMenuCat !== 'All' && m.category !== waiterMenuCat) return false;
+      if (q && !m.name.toLowerCase().includes(q)) return false;
+      return true;
+    });
+
+    const catPillsHtml = cats
+      .map(
+        (c) =>
+          `<button type="button" class="cat-pill ${waiterMenuCat === c ? 'active' : ''}" data-wcat="${escapeHtml(c)}">${escapeHtml(c)}</button>`
+      )
       .join('');
 
-    const itemsHtml =
+    const menuRowsHtml = filteredMenu.length
+      ? filteredMenu
+          .map((m) => {
+            const qty = qtyById.get(m.id) || 0;
+            const ctrl =
+              qty === 0
+                ? `<button type="button" class="btn-add btn-add-sm" data-w-add="${escapeHtml(m.id)}">+ ADD</button>`
+                : `<div class="qty-stepper qty-stepper-sm">
+                    <button type="button" data-w-dec="${escapeHtml(m.id)}">−</button>
+                    <span>${qty}</span>
+                    <button type="button" data-w-inc="${escapeHtml(m.id)}">+</button>
+                  </div>`;
+            return `
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 4px;border-bottom:1px solid var(--border);">
+                <div style="min-width:0;flex:1;">
+                  <div style="display:flex;align-items:center;gap:6px;font-weight:700;font-size:0.92rem;">
+                    <span class="diet-icon ${m.isVeg ? '' : 'nonveg'}"></span>
+                    <span>${escapeHtml(m.name)}</span>
+                  </div>
+                  <div style="font-size:0.84rem;font-weight:800;color:var(--primary);margin-top:2px;">${formatMoney(m.price)}</div>
+                </div>
+                ${ctrl}
+              </div>`;
+          })
+          .join('')
+      : `<p style="text-align:center;color:var(--text-muted);padding:24px 0;">No items found.</p>`;
+
+    const orderedSummaryHtml =
       activeTable.items && activeTable.items.length > 0
-        ? activeTable.items
-            .map(
-              (i) => `
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 0;border-bottom:1px dashed var(--border);flex-wrap:wrap;">
-              <div>
-                <div style="font-weight:700;font-size:0.94rem;">
-                  ${escapeHtml(i.name)}
-                  <span style="font-size:0.72rem;background:${i.addedBy === 'waiter' ? '#e0f2fe' : '#fef3c7'};color:${i.addedBy === 'waiter' ? '#0369a1' : '#92400e'};padding:2px 7px;border-radius:999px;margin-left:6px;font-weight:700;">
-                    ${i.addedBy === 'waiter' ? 'Waiter' : 'Customer QR'}
-                  </span>
+        ? `
+          <div class="card" style="background:var(--gold-soft);border:1.5px solid var(--gold);margin-bottom:12px;padding:12px 14px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+              <strong style="font-size:0.92rem;">🧾 Table ${escapeHtml(activeTable.tableNo)} Order (${activeTable.items.reduce((s, i) => s + Number(i.qty || 0), 0)} items)</strong>
+              <strong style="font-size:1.1rem;color:var(--primary);">${formatMoney(activeTable.subtotal)}</strong>
+            </div>
+            ${activeTable.items
+              .map(
+                (i) => `
+              <div style="display:flex;justify-content:space-between;align-items:center;font-size:0.84rem;padding:4px 0;border-bottom:1px dashed #e6cfa0;">
+                <span>${escapeHtml(i.name)} × <strong>${i.qty}</strong></span>
+                <div style="display:flex;align-items:center;gap:8px;">
+                  <strong>${formatMoney(i.price * i.qty)}</strong>
+                  <button type="button" data-w-rem="${escapeHtml(i.id)}" style="color:var(--nonveg);font-weight:800;font-size:0.82rem;">✕</button>
                 </div>
-                <div style="font-size:0.8rem;color:var(--text-muted);">${formatMoney(i.price)} × ${i.qty} = <strong>${formatMoney(i.price * i.qty)}</strong></div>
-              </div>
-              <div style="display:flex;align-items:center;gap:8px;">
-                <div class="qty-stepper">
-                  <button type="button" data-tbl-dec="${escapeHtml(i.id)}">−</button>
-                  <span>${i.qty}</span>
-                  <button type="button" data-tbl-inc="${escapeHtml(i.id)}">+</button>
-                </div>
-                <button type="button" class="btn-danger" data-tbl-rem="${escapeHtml(i.id)}">Remove</button>
-              </div>
-            </div>`
-            )
-            .join('')
-        : `<p style="color:var(--text-muted);padding:16px 0;text-align:center;">No items on Table ${escapeHtml(activeTable.tableNo)} yet. Add an item below or wait for customer QR scan.</p>`;
+              </div>`
+              )
+              .join('')}
+            <div style="display:flex;gap:8px;align-items:center;justify-content:flex-end;margin-top:10px;flex-wrap:wrap;">
+              <select id="tablePayMode" style="width:auto;padding:7px 10px;font-size:0.84rem;">
+                <option value="Cash">💵 Cash</option>
+                <option value="UPI">📱 UPI</option>
+                <option value="Card">💳 Card</option>
+              </select>
+              <button type="button" id="settleTableBtn" class="btn-whatsapp" style="width:auto;padding:9px 15px;font-size:0.86rem;">
+                ✅ Settle Bill (${formatMoney(activeTable.subtotal)})
+              </button>
+            </div>
+          </div>`
+        : '';
 
     panel.innerHTML = `
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding-bottom:12px;border-bottom:1px solid var(--border);margin-bottom:14px;">
-        <div>
-          <h3 style="font-size:1.15rem;font-weight:900;">🪑 Table ${escapeHtml(activeTable.tableNo)} — Live Synced Bill</h3>
-          <div style="font-size:0.8rem;color:var(--text-muted);">
-            ${activeTable.customerName ? `Guest: <strong>${escapeHtml(activeTable.customerName)}</strong> ${activeTable.customerPhone ? `(${escapeHtml(activeTable.customerPhone)})` : ''}` : 'Synced with customer phone at /?table=' + escapeHtml(activeTable.tableNo)}
-          </div>
-        </div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <a href="/qr.html?table=${encodeURIComponent(activeTable.tableNo)}" target="_blank" class="btn-secondary" style="padding:7px 12px;font-size:0.82rem;">
-            📱 Table ${escapeHtml(activeTable.tableNo)} QR Code
-          </a>
-        </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px;">
+        <button type="button" id="backToTablesBtn" class="btn-secondary" style="padding:8px 13px;">← Tables</button>
+        <div style="font-weight:900;font-size:1.15rem;">🪑 Table ${escapeHtml(activeTable.tableNo)}</div>
+        <div style="font-weight:900;font-size:1.05rem;color:var(--primary);">${formatMoney(activeTable.subtotal)}</div>
       </div>
 
-      <!-- Waiter Quick Add Item -->
-      <div style="background:var(--surface-muted);padding:12px;border-radius:12px;margin-bottom:14px;">
-        <div style="font-size:0.84rem;font-weight:800;margin-bottom:8px;">➕ Waiter: Manually Add Item to Table ${escapeHtml(activeTable.tableNo)}</div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <select id="waiterItemSelect" style="flex:1;min-width:190px;padding:8px 10px;">
-            ${menuOpts}
-          </select>
-          <input type="number" id="waiterItemQty" value="1" min="1" max="50" style="width:76px;padding:8px 10px;text-align:center;" />
-          <button type="button" id="waiterAddBtn" class="btn-primary" style="white-space:nowrap;">+ Add to Table</button>
-        </div>
-      </div>
+      ${orderedSummaryHtml}
 
-      <div style="margin-bottom:14px;">
-        ${itemsHtml}
-      </div>
-
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding-top:12px;border-top:2px solid var(--border);">
-        <div>
-          <div style="font-size:0.78rem;color:var(--text-muted);font-weight:700;">TABLE TOTAL</div>
-          <div style="font-size:1.45rem;font-weight:900;color:var(--primary);">${formatMoney(activeTable.subtotal)}</div>
-        </div>
-        ${
-          activeTable.items && activeTable.items.length > 0
-            ? `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-                <select id="tablePayMode" style="width:auto;padding:8px 10px;font-size:0.85rem;">
-                  <option value="Cash">💵 Cash</option>
-                  <option value="UPI">📱 UPI</option>
-                  <option value="Card">💳 Card</option>
-                </select>
-                <button type="button" id="settleTableBtn" class="btn-whatsapp" style="width:auto;padding:10px 16px;font-size:0.9rem;">
-                  ✅ Settle Bill &amp; Close Table
-                </button>
-              </div>`
-            : ''
-        }
+      <div class="card" style="padding:14px;">
+        <input type="search" id="waiterMenuSearchInput" placeholder="Search dish..." value="${escapeHtml(waiterMenuSearch)}" style="margin-bottom:10px;" />
+        <div class="category-pills" style="margin-bottom:10px;">${catPillsHtml}</div>
+        <div>${menuRowsHtml}</div>
       </div>
     `;
 
@@ -1031,38 +1090,50 @@
       renderTables();
     }
 
-    document.getElementById('waiterAddBtn')?.addEventListener('click', async () => {
-      const itemId = document.getElementById('waiterItemSelect').value;
-      const qty = Math.max(1, Number(document.getElementById('waiterItemQty').value) || 1);
-      const item = currentMenu.find((m) => m.id === itemId);
-      if (!item) return;
-      try {
-        await sendWaiterAction({
-          action: 'add',
-          item: { id: item.id, name: item.name, price: item.price, qty }
-        });
-        showToast(`Added ${item.name} × ${qty} to Table ${activeTable.tableNo}`);
-      } catch (err) {
-        alert(err.message);
-      }
+    document.getElementById('backToTablesBtn')?.addEventListener('click', () => {
+      selectedTableNo = '';
+      renderTables();
     });
 
-    panel.querySelectorAll('[data-tbl-inc]').forEach((b) =>
-      b.addEventListener('click', () => sendWaiterAction({ action: 'delta', itemId: b.dataset.tblInc, delta: 1 }))
-    );
-    panel.querySelectorAll('[data-tbl-dec]').forEach((b) =>
-      b.addEventListener('click', () => sendWaiterAction({ action: 'delta', itemId: b.dataset.tblDec, delta: -1 }))
-    );
-    panel.querySelectorAll('[data-tbl-rem]').forEach((b) =>
-      b.addEventListener('click', async () => {
-        await sendWaiterAction({ action: 'remove', itemId: b.dataset.tblRem });
-        showToast(`Item removed & synced with Table ${activeTable.tableNo}`);
+    const sInput = document.getElementById('waiterMenuSearchInput');
+    if (sInput) {
+      sInput.addEventListener('input', (e) => {
+        waiterMenuSearch = e.target.value;
+        renderTables();
+        const fresh = document.getElementById('waiterMenuSearchInput');
+        if (fresh) {
+          fresh.focus();
+          fresh.setSelectionRange(fresh.value.length, fresh.value.length);
+        }
+      });
+    }
+
+    panel.querySelectorAll('[data-wcat]').forEach((b) =>
+      b.addEventListener('click', () => {
+        waiterMenuCat = b.dataset.wcat;
+        renderTables();
       })
+    );
+
+    panel.querySelectorAll('[data-w-add]').forEach((b) =>
+      b.addEventListener('click', () => {
+        const item = currentMenu.find((m) => m.id === b.dataset.wAdd);
+        if (item) sendWaiterAction({ action: 'add', item: { id: item.id, name: item.name, price: item.price, qty: 1 } });
+      })
+    );
+    panel.querySelectorAll('[data-w-inc]').forEach((b) =>
+      b.addEventListener('click', () => sendWaiterAction({ action: 'delta', itemId: b.dataset.wInc, delta: 1 }))
+    );
+    panel.querySelectorAll('[data-w-dec]').forEach((b) =>
+      b.addEventListener('click', () => sendWaiterAction({ action: 'delta', itemId: b.dataset.wDec, delta: -1 }))
+    );
+    panel.querySelectorAll('[data-w-rem]').forEach((b) =>
+      b.addEventListener('click', () => sendWaiterAction({ action: 'remove', itemId: b.dataset.wRem }))
     );
 
     document.getElementById('settleTableBtn')?.addEventListener('click', async () => {
       const mode = document.getElementById('tablePayMode').value;
-      if (!confirm(`Settle Table ${activeTable.tableNo} bill of ${formatMoney(activeTable.subtotal)} (${mode}) and close table?`)) return;
+      if (!confirm(`Settle Table ${activeTable.tableNo} bill of ${formatMoney(activeTable.subtotal)} (${mode})?`)) return;
       try {
         const res = await api(`/api/tables/${encodeURIComponent(activeTable.tableNo)}/checkout`, {
           method: 'POST',
@@ -1070,13 +1141,13 @@
         });
         const idx = currentTables.findIndex((t) => String(t.tableNo) === String(activeTable.tableNo));
         if (idx >= 0) currentTables[idx] = res.table;
+        selectedTableNo = '';
         renderTables();
-        // Refresh orders & daily sales immediately
         Promise.all([
           api(`/api/orders?_t=${Date.now()}`, { cache: 'no-store' }).then((r) => { currentOrders = r.orders || []; renderOrders(); }),
           api(`/api/sales?_t=${Date.now()}`, { cache: 'no-store' }).then((r) => { currentSales = r.sales; renderSales(); })
         ]).catch(() => {});
-        showToast(`Table ${activeTable.tableNo} settled (${res.billOrder.id}) & added to Daily Sales!`);
+        showToast(`Table ${activeTable.tableNo} settled & added to Daily Sales!`);
       } catch (err) {
         alert(err.message);
       }

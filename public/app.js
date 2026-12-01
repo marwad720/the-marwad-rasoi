@@ -134,6 +134,28 @@
     el.restaurantTagline.textContent = state.settings.tagline || '';
     el.restaurantHours.textContent = state.settings.openHours ? `🕒 ${state.settings.openHours}` : '';
     el.restaurantAddress.textContent = state.settings.restaurantAddress ? `📍 ${state.settings.restaurantAddress}` : '';
+
+    const isOnline = state.settings.isOnline !== false;
+    const statusPill = document.querySelector('.status-pill');
+    const offlineBanner = document.getElementById('offlineBanner');
+    const offlineText = document.getElementById('offlineBannerText');
+
+    if (statusPill) {
+      if (!isOnline) {
+        statusPill.innerHTML = `<span class="status-dot" style="background:#ef4444;box-shadow:0 0 0 3px rgba(239,68,68,0.35);"></span> Currently Offline`;
+      } else if (state.tableNo) {
+        statusPill.innerHTML = `<span class="status-dot"></span> 🪑 Dine-In: Table ${escapeHtml(state.tableNo)}`;
+      } else {
+        statusPill.innerHTML = `<span class="status-dot"></span> Online • Open for Orders`;
+      }
+    }
+
+    if (offlineBanner) {
+      offlineBanner.style.display = isOnline ? 'none' : 'block';
+      if (offlineText && state.settings.openHours) {
+        offlineText.textContent = `We are not accepting online orders right now. Operating Hours: ${state.settings.openHours}. You can still browse our menu!`;
+      }
+    }
   }
 
   function renderCategories() {
@@ -243,6 +265,9 @@
   }
 
   function renderActionControl(item, compact = false) {
+    if (state.settings.isOnline === false) {
+      return `<span style="font-size:0.76rem;color:var(--text-muted);font-weight:700;">Offline</span>`;
+    }
     const qty = state.cart[item.id] || 0;
     if (!item.available) {
       return `<span style="font-size:0.76rem;color:var(--nonveg);font-weight:700;">Sold Out</span>`;
@@ -332,7 +357,7 @@
 
   function renderCartBar() {
     const bill = getBill();
-    if (bill.totalQty > 0) {
+    if (bill.totalQty > 0 && state.settings.isOnline !== false) {
       el.cartBarWrap.classList.add('visible');
       el.cartCountLabel.textContent = `${bill.totalQty} ${bill.totalQty === 1 ? 'item' : 'items'} added`;
       el.cartTotalLabel.textContent = formatMoney(bill.total);
@@ -687,6 +712,25 @@
       if (state.tableNo && !state.staticMode) {
         await syncLiveTable();
         setInterval(syncLiveTable, 5000);
+      }
+
+      // Live-check Restaurant Online/Offline status every 15s
+      if (!state.staticMode) {
+        setInterval(async () => {
+          try {
+            const r = await fetch(`/api/config?_t=${Date.now()}`, { cache: 'no-store' });
+            if (!r.ok) return;
+            const d = await r.json();
+            const prevOnline = state.settings.isOnline !== false;
+            const nextOnline = d.settings.isOnline !== false;
+            if (prevOnline !== nextOnline) {
+              state.settings = d.settings;
+              renderHeader();
+              renderMenu();
+              renderCartBar();
+            }
+          } catch (_) {}
+        }, 15000);
       }
     } catch (err) {
       el.menuContainer.innerHTML = `<p style="text-align:center;color:var(--nonveg);padding:40px;">Failed to load menu. Is the server running?</p>`;
