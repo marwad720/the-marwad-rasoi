@@ -571,14 +571,76 @@
       }
 
       const msg = buildWhatsAppMessage(order);
-      const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
       const waUrl = `https://wa.me/${restaurantPhone}?text=${encodeURIComponent(msg)}`;
 
-      // Show confirmation screen
+      // Render Automatic Payment Scanner QR right after placing order!
       el.confirmedOrderId.textContent = order.id;
+      const amtEl = document.getElementById('confirmedOrderAmount');
+      if (amtEl) amtEl.textContent = formatMoney(order.total);
+
+      const qrBox = document.getElementById('autoPayQrBox');
+      const qrHolder = document.getElementById('autoPayQrHolder');
+      const upiTextEl = document.getElementById('autoPayUpiText');
+      const upiPayBtn = document.getElementById('directUpiPayBtn');
+      const dlBtn = document.getElementById('downloadCustPayQrBtn');
+
+      const upiId = String(state.settings.upiId || '').trim();
+      const upiUri = upiId
+        ? `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(state.settings.restaurantName || 'THE MARWAR RASOI')}&am=${encodeURIComponent(order.total)}&cu=INR&tn=${encodeURIComponent('Order ' + order.id)}`
+        : '';
+
+      let savedQrDataUrl = '';
+      if (qrHolder) {
+        qrHolder.innerHTML = '';
+        if (state.settings.paymentQrDataUrl) {
+          savedQrDataUrl = state.settings.paymentQrDataUrl;
+          const img = document.createElement('img');
+          img.src = savedQrDataUrl;
+          img.alt = 'Payment QR Code';
+          img.style.maxWidth = '220px';
+          img.style.borderRadius = '12px';
+          img.style.border = '2px solid var(--gold)';
+          img.style.padding = '8px';
+          img.style.background = '#fff';
+          qrHolder.appendChild(img);
+        } else if (upiUri && window.QRCodeGen) {
+          const canvas = document.createElement('canvas');
+          window.QRCodeGen.renderToCanvas(canvas, upiUri, { size: 220, margin: 4 });
+          canvas.style.borderRadius = '12px';
+          canvas.style.border = '2px solid var(--gold)';
+          canvas.style.padding = '8px';
+          canvas.style.background = '#fff';
+          qrHolder.appendChild(canvas);
+          savedQrDataUrl = canvas.toDataURL('image/png');
+        }
+      }
+
+      if (qrBox) qrBox.style.display = savedQrDataUrl ? 'block' : 'none';
+      if (upiTextEl) upiTextEl.textContent = upiId ? `UPI ID: ${upiId} • Exact Amount: ${formatMoney(order.total)}` : '';
+      if (upiPayBtn) {
+        if (upiUri) {
+          upiPayBtn.href = upiUri;
+          upiPayBtn.textContent = `⚡ Pay ${formatMoney(order.total)} via UPI App`;
+          upiPayBtn.style.display = 'inline-flex';
+        } else {
+          upiPayBtn.style.display = 'none';
+        }
+      }
+      if (dlBtn) {
+        dlBtn.style.display = savedQrDataUrl ? 'inline-flex' : 'none';
+        dlBtn.onclick = () => {
+          if (!savedQrDataUrl) return;
+          const a = document.createElement('a');
+          a.href = savedQrDataUrl;
+          a.download = `payment-qr-${order.id}.png`;
+          a.click();
+        };
+      }
+
+      // Show confirmation & Payment Scanner screen immediately
       el.reopenWhatsappLink.href = waUrl;
-      el.reopenWhatsappLink.textContent = `💬 Open WhatsApp & Send Order (+${restaurantPhone})`;
-      el.modalTitle.textContent = 'Tap Send in WhatsApp!';
+      el.reopenWhatsappLink.textContent = `💬 Send Order & Payment Proof on WhatsApp`;
+      el.modalTitle.textContent = 'Scan & Pay to Confirm Order';
       el.checkoutStep.style.display = 'none';
       el.confirmationStep.style.display = 'block';
 
@@ -586,16 +648,7 @@
       state.cart = {};
       renderMenu();
       renderCartBar();
-
-      // Open WhatsApp reliably (use direct navigation on mobile to avoid popup blockers)
-      if (isMobile) {
-        window.location.href = waUrl;
-      } else {
-        const win = window.open(waUrl, '_blank');
-        if (!win || win.closed || typeof win.closed === 'undefined') {
-          window.location.href = waUrl;
-        }
-      }
+      showToast(`Order ${order.id} placed! Scan Payment QR to confirm.`);
     } catch (err) {
       alert(err.message || 'Could not place order. Please try again.');
     } finally {

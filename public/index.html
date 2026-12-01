@@ -136,21 +136,39 @@
         </form>
       </div>
 
-      <!-- Post-Order Confirmation View -->
+      <!-- Post-Order Automatic Payment Scanner & WhatsApp Confirmation View -->
       <div class="modal-body" id="confirmationStep" style="display:none;text-align:center;">
-        <div style="font-size:3rem;margin-bottom:8px;">✅</div>
-        <h3 style="font-size:1.3rem;margin-bottom:6px;">Order Ready on WhatsApp!</h3>
-        <p style="color:var(--text-muted);font-size:0.9rem;margin-bottom:14px;">
-          Order ID: <strong id="confirmedOrderId"></strong>
+        <div style="font-size:2.4rem;margin-bottom:4px;">✅</div>
+        <h3 style="font-family:'Playfair Display',Georgia,serif;font-size:1.3rem;margin-bottom:4px;">Order Placed! Scan &amp; Pay to Confirm</h3>
+        <p style="color:var(--text-muted);font-size:0.88rem;margin-bottom:12px;">
+          Order ID: <strong id="confirmedOrderId"></strong> &nbsp;•&nbsp; Amount: <strong id="confirmedOrderAmount" style="color:var(--primary);font-size:1.05rem;"></strong>
         </p>
-        <div class="info-note" style="text-align:left;">
-          <strong>Next Steps:</strong><br/>
-          1. Tap <strong>Send</strong> in the WhatsApp chat that just opened.<br/>
-          2. The restaurant will reply with their <strong>Payment QR Code</strong> on WhatsApp.<br/>
-          3. Scan &amp; pay to confirm your order!
+
+        <!-- Automatic Payment QR Scanner Box -->
+        <div id="autoPayQrBox" style="background:var(--gold-soft);border:2px solid var(--gold);border-radius:16px;padding:14px;margin-bottom:12px;">
+          <div style="font-size:0.78rem;font-weight:800;color:#8a5a14;text-transform:uppercase;letter-spacing:0.6px;margin-bottom:8px;">
+            💳 Scan Payment QR (GPay / PhonePe / Paytm)
+          </div>
+          <div id="autoPayQrHolder" style="display:flex;flex-direction:column;align-items:center;gap:6px;"></div>
+          <div id="autoPayUpiText" style="font-size:0.82rem;font-weight:700;color:var(--text);margin-top:8px;"></div>
+          <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:10px;">
+            <a id="directUpiPayBtn" href="#" class="btn-primary" style="display:none;padding:9px 14px;font-size:0.86rem;">
+              ⚡ Pay Now via UPI App
+            </a>
+            <button type="button" id="downloadCustPayQrBtn" class="btn-secondary" style="padding:9px 14px;font-size:0.84rem;">
+              ⬇️ Save QR Image
+            </button>
+          </div>
         </div>
+
+        <div class="info-note" style="text-align:left;margin-bottom:12px;">
+          <strong>2 Quick Steps to Confirm:</strong><br/>
+          1. Scan the QR above (or tap <strong>Pay Now via UPI App</strong>) to pay.<br/>
+          2. Tap <strong>Send Order on WhatsApp</strong> below &amp; attach your payment screenshot!
+        </div>
+
         <a id="reopenWhatsappLink" href="#" target="_blank" rel="noopener" class="btn-whatsapp" style="margin-bottom:10px;">
-          💬 Open WhatsApp Again
+          💬 Send Order &amp; Confirm on WhatsApp
         </a>
         <button type="button" id="newOrderBtn" class="btn-secondary" style="width:100%;">
           🍽️ Back to Menu
@@ -161,6 +179,7 @@
 
   <div id="toast" class="toast"></div>
 
+  <script src="./qr-lib.js"></script>
   <script src="./app.js"></script>
 </body>
 </html>
