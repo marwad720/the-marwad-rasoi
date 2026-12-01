@@ -319,6 +319,14 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, { table });
     }
 
+    const tableKitchenMatch = pathname.match(/^\/api\/tables\/([^/]+)\/send-kitchen$/);
+    if (tableKitchenMatch && method === 'POST') {
+      if (!(await verifyAdmin(req))) return sendJson(res, 401, { error: 'Unauthorized' });
+      const tableNo = decodeURIComponent(tableKitchenMatch[1]);
+      const result = await db.sendTableToKitchen(tableNo);
+      return sendJson(res, 201, result);
+    }
+
     const tableCheckoutMatch = pathname.match(/^\/api\/tables\/([^/]+)\/checkout$/);
     if (tableCheckoutMatch && method === 'POST') {
       if (!(await verifyAdmin(req))) return sendJson(res, 401, { error: 'Unauthorized' });

@@ -1726,7 +1726,7 @@ async function getDailySales() {
   let allTimePaidSales = 0;
 
   for (const o of orders) {
-    if (o.status === 'cancelled') continue;
+    if (o.status === 'cancelled' || o.orderType === 'dine_in_kot') continue;
     const dk = o.dateKey || getISTDateKey(o.createdAt);
     const total = Number(o.total || 0);
     const isPaid = ['paid', 'preparing', 'delivered'].includes(o.status);
@@ -2426,6 +2426,80 @@ async function checkoutTable(tableNo, { paymentMode, customerName, customerPhone
   return { billOrder, table: clearedTable };
 }
 
+// Send newly requested / unsent table items to Kitchen (KOT) to prepare food
+async function sendTableToKitchen(tableNo) {
+  const table = await getTable(tableNo);
+  if (!table.items || table.items.length === 0) {
+    throw new Error('Add at least one dish to the table before sending to kitchen.');
+  }
+
+  const itemsToPrepare = [];
+  for (const i of table.items) {
+    const qty = Number(i.qty || 0);
+    const sent = Number(i.sentQty || 0);
+    const diff = qty - sent;
+    if (diff > 0) {
+      itemsToPrepare.push({ id: i.id, name: i.name, price: Number(i.price), qty: diff });
+      i.sentQty = qty;
+    }
+  }
+
+  if (itemsToPrepare.length === 0) {
+    throw new Error('All current items on this table have already been sent to the kitchen.');
+  }
+
+  const nowIso = new Date().toISOString();
+  const dateKey = getISTDateKey(nowIso);
+  const kotSubtotal = itemsToPrepare.reduce((s, i) => s + i.price * i.qty, 0);
+
+  let orderNum;
+  if (dbMode === 'mongodb') {
+    const counterRes = await mongoDb.collection('counters').findOneAndUpdate(
+      { _id: 'order_counter' },
+      { $inc: { seq: 1 } },
+      { upsert: true, returnDocument: 'after' }
+    );
+    orderNum = (counterRes && counterRes.seq) || Math.floor(1000 + Math.random() * 9000);
+  } else {
+    const store = readLocalStore();
+    orderNum = store.orderCounter || 1001;
+    store.orderCounter = orderNum + 1;
+    writeLocalStore(store);
+  }
+
+  const kotOrder = {
+    id: `KOT-${orderNum}`,
+    orderType: 'dine_in_kot',
+    tableNo: table.tableNo,
+    createdAt: nowIso,
+    dateKey,
+    status: 'preparing',
+    items: itemsToPrepare,
+    subtotal: kotSubtotal,
+    deliveryFee: 0,
+    total: kotSubtotal,
+    customer: {
+      name: table.customerName || `Table ${table.tableNo} (Waiter KOT)`,
+      phone: table.customerPhone || 'Dine-In',
+      phoneNormalized: normalizePhone(table.customerPhone || ''),
+      address: `🪑 DINE-IN — Table ${table.tableNo} (Kitchen Order)`,
+      locationUrl: '',
+      notes: 'Sent to Kitchen by Waiter'
+    }
+  };
+
+  if (dbMode === 'mongodb') {
+    await mongoDb.collection('orders').insertOne({ ...kotOrder });
+  } else {
+    const store = readLocalStore();
+    store.orders.unshift(kotOrder);
+    writeLocalStore(store);
+  }
+
+  const savedTable = await saveTableDoc(table);
+  return { kotOrder, table: savedTable };
+}
+
 module.exports = {
   initDb,
   getDbStatus,
@@ -2459,5 +2533,6 @@ module.exports = {
   getTable,
   addCustomerOrderToTable,
   waiterUpdateTable,
+  sendTableToKitchen,
   checkoutTable
 };
