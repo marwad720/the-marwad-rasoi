@@ -524,8 +524,13 @@
     currentTables = tblRes.tables || [];
 
     const eDateInput = document.getElementById('eDate');
+    const todayIso = (currentExpenseSummary && currentExpenseSummary.todayKey) || new Date().toISOString().slice(0, 10);
     if (eDateInput && !eDateInput.value) {
-      eDateInput.value = (currentExpenseSummary && currentExpenseSummary.todayKey) || new Date().toISOString().slice(0, 10);
+      eDateInput.value = todayIso;
+    }
+    const eMonthInput = document.getElementById('expenseFilterMonth');
+    if (eMonthInput && !eMonthInput.value) {
+      eMonthInput.value = todayIso.slice(0, 7);
     }
 
     document.getElementById('dashRestName').textContent = currentSettings.restaurantName || 'Restaurant';
@@ -1558,9 +1563,26 @@
     renderExpenses();
   }
 
+  function getFilteredExpenses() {
+    const filterMonth = document.getElementById('expenseFilterMonth')?.value || '';
+    const filterCat = document.getElementById('expenseFilterCat')?.value || 'All';
+    const filterDate = document.getElementById('expenseFilterDate')?.value || '';
+
+    return currentExpenses.filter((e) => {
+      if (filterDate) {
+        if (e.date !== filterDate) return false;
+      } else if (filterMonth) {
+        if (!String(e.date || '').startsWith(filterMonth)) return false;
+      }
+      if (filterCat !== 'All' && e.category !== filterCat) return false;
+      return true;
+    });
+  }
+
   function renderExpenses() {
     const kpiGrid = document.getElementById('expenseKpiGrid');
     const pillsEl = document.getElementById('expenseCategoryPills');
+    const bannerEl = document.getElementById('expenseFilteredBanner');
     const listEl = document.getElementById('expensesList');
     if (!kpiGrid || !listEl) return;
 
@@ -1589,31 +1611,64 @@
       </div>
     `;
 
-    if (pillsEl) {
-      const entries = Object.entries(sum.byCategory || {}).sort((a, b) => b[1] - a[1]);
-      pillsEl.innerHTML = entries.length
-        ? entries
-            .map(
-              ([cat, amt]) =>
-                `<span style="background:var(--surface-muted);border:1px solid var(--border);border-radius:999px;padding:5px 12px;font-size:0.82rem;font-weight:700;">
-                  ${escapeHtml(cat)}: <span style="color:var(--primary);">${formatMoney(amt)}</span>
-                </span>`
-            )
-            .join('')
-        : '<span style="font-size:0.84rem;color:var(--text-muted);">No category totals yet.</span>';
-    }
-
+    const filterMonth = document.getElementById('expenseFilterMonth')?.value || '';
     const filterCat = document.getElementById('expenseFilterCat')?.value || 'All';
     const filterDate = document.getElementById('expenseFilterDate')?.value || '';
 
-    const filtered = currentExpenses.filter((e) => {
-      if (filterCat !== 'All' && e.category !== filterCat) return false;
-      if (filterDate && e.date !== filterDate) return false;
+    // Compute category totals for the selected Month (or Date / All-Time)
+    const periodExpenses = currentExpenses.filter((e) => {
+      if (filterDate) return e.date === filterDate;
+      if (filterMonth) return String(e.date || '').startsWith(filterMonth);
       return true;
     });
+    const periodByCat = {};
+    for (const e of periodExpenses) {
+      const c = e.category || 'Other';
+      periodByCat[c] = (periodByCat[c] || 0) + Number(e.amount || 0);
+    }
+
+    const filtered = getFilteredExpenses();
+    const filteredTotal = filtered.reduce((s, e) => s + Number(e.amount || 0), 0);
+
+    if (bannerEl) {
+      const periodLabel = filterDate ? `Date: ${filterDate}` : filterMonth ? `Month: ${filterMonth}` : 'All Time';
+      const catLabel = filterCat === 'All' ? 'All Categories' : filterCat;
+      bannerEl.innerHTML = `
+        <div>
+          <div style="font-size:0.76rem;font-weight:800;color:#8a5a14;text-transform:uppercase;">
+            ${escapeHtml(periodLabel)} • ${escapeHtml(catLabel)}
+          </div>
+          <div style="font-size:0.82rem;color:var(--text-muted);">${filtered.length} ${filtered.length === 1 ? 'entry' : 'entries'} found</div>
+        </div>
+        <div style="font-size:1.45rem;font-weight:900;color:var(--nonveg);">${formatMoney(filteredTotal)}</div>
+      `;
+    }
+
+    if (pillsEl) {
+      const keyCats = ['Staff', 'Vegetables', 'Grocery', ...Object.keys(periodByCat).filter((c) => !['Staff', 'Vegetables', 'Grocery'].includes(c))];
+      pillsEl.innerHTML = keyCats
+        .map((cat) => {
+          const amt = periodByCat[cat] || 0;
+          const isActive = filterCat === cat;
+          return `<button type="button" data-quick-exp-cat="${escapeHtml(cat)}"
+            style="background:${isActive ? '#1c1612' : 'var(--surface-muted)'};color:${isActive ? 'var(--gold-light)' : 'var(--text)'};border:1.5px solid ${isActive ? 'var(--gold)' : 'var(--border)'};border-radius:999px;padding:6px 12px;font-size:0.82rem;font-weight:700;">
+            ${escapeHtml(cat)}: <span style="color:${isActive ? '#fde047' : 'var(--primary)'};">${formatMoney(amt)}</span>
+          </button>`;
+        })
+        .join('');
+
+      pillsEl.querySelectorAll('[data-quick-exp-cat]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const sel = document.getElementById('expenseFilterCat');
+          if (!sel) return;
+          sel.value = sel.value === btn.dataset.quickExpCat ? 'All' : btn.dataset.quickExpCat;
+          renderExpenses();
+        });
+      });
+    }
 
     if (filtered.length === 0) {
-      listEl.innerHTML = `<p style="text-align:center;color:var(--text-muted);padding:24px 0;">No expenses recorded for this filter.</p>`;
+      listEl.innerHTML = `<p style="text-align:center;color:var(--text-muted);padding:24px 0;">No expenses recorded for this month / category.</p>`;
       return;
     }
 
@@ -1679,9 +1734,17 @@
     }
   });
 
+  document.getElementById('expenseFilterMonth')?.addEventListener('change', () => {
+    const dEl = document.getElementById('expenseFilterDate');
+    if (dEl) dEl.value = '';
+    renderExpenses();
+  });
   document.getElementById('expenseFilterCat').addEventListener('change', renderExpenses);
   document.getElementById('expenseFilterDate').addEventListener('change', renderExpenses);
   document.getElementById('clearExpFilterBtn').addEventListener('click', () => {
+    const todayIso = (currentExpenseSummary && currentExpenseSummary.todayKey) || new Date().toISOString().slice(0, 10);
+    const mEl = document.getElementById('expenseFilterMonth');
+    if (mEl) mEl.value = todayIso.slice(0, 7);
     document.getElementById('expenseFilterCat').value = 'All';
     document.getElementById('expenseFilterDate').value = '';
     renderExpenses();
@@ -1697,12 +1760,15 @@
   });
 
   document.getElementById('exportExpensesCsvBtn').addEventListener('click', () => {
-    if (!currentExpenses.length) return showToast('No expenses to export');
+    const list = getFilteredExpenses();
+    if (!list.length) return showToast('No expenses in current filter to export');
     const rows = [
       ['Date', 'Category', 'Description', 'Amount', 'Payment Mode', 'Notes'],
-      ...currentExpenses.map((e) => [e.date, e.category, e.title, e.amount, e.paymentMode || 'Cash', e.notes || ''])
+      ...list.map((e) => [e.date, e.category, e.title, e.amount, e.paymentMode || 'Cash', e.notes || ''])
     ];
-    downloadCsv('the-marwad-rasoi-expenses.csv', rows);
+    const m = document.getElementById('expenseFilterMonth')?.value || 'all';
+    const c = document.getElementById('expenseFilterCat')?.value || 'all';
+    downloadCsv(`the-marwad-rasoi-expenses-${m}-${c}.csv`, rows);
   });
 
   // ===== CUSTOMERS DIRECTORY =====

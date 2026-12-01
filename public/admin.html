@@ -174,18 +174,15 @@
 
       <!-- TAB: DAILY EXPENSES -->
       <section id="tab-expenses" class="tab-panel" style="display:none;">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;flex-wrap:wrap;gap:10px;">
-          <h2 style="font-size:1.15rem;">💸 Daily Restaurant Expenses</h2>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <button id="refreshExpensesBtn" class="btn-secondary" type="button">🔄 Refresh</button>
-            <button id="exportExpensesCsvBtn" class="btn-primary" type="button">⬇️ Export Expenses CSV</button>
-          </div>
-        </div>
-
-        <div id="expenseKpiGrid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:16px;"></div>
-
+        <!-- 1. RECORD DAILY EXPENSE AT THE VERY TOP -->
         <div class="card">
-          <h3 style="font-size:1.05rem;margin-bottom:12px;">➕ Record Daily Expense</h3>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
+            <h2 style="font-size:1.12rem;">➕ Record Daily Expense</h2>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button id="refreshExpensesBtn" class="btn-secondary" type="button" style="padding:6px 11px;font-size:0.8rem;">🔄 Refresh</button>
+              <button id="exportExpensesCsvBtn" class="btn-primary" type="button" style="padding:6px 11px;font-size:0.8rem;">⬇️ Export CSV</button>
+            </div>
+          </div>
           <form id="addExpenseForm">
             <div class="grid-2">
               <div class="form-group">
@@ -226,32 +223,53 @@
                 <input type="text" id="eNotes" placeholder="Vendor name or bill no..." />
               </div>
             </div>
-            <button type="submit" class="btn-primary">💾 Save Expense</button>
+            <button type="submit" class="btn-primary" style="width:100%;">💾 Save Expense</button>
           </form>
         </div>
 
+        <!-- 2. MONTHLY & CATEGORY FILTER (STAFF, GROCERY, VEGETABLES, ETC.) -->
         <div class="card">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
-            <h3 style="font-size:1rem;">Category Totals &amp; Expense History</h3>
-            <div style="display:flex;gap:8px;flex-wrap:wrap;">
-              <select id="expenseFilterCat" style="width:auto;padding:7px 10px;font-size:0.84rem;">
+          <h3 style="font-size:1rem;margin-bottom:10px;">🔍 Filter Monthly &amp; Category Expenses</h3>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:12px;">
+            <div class="form-group" style="margin-bottom:0;">
+              <label for="expenseFilterMonth">Select Month</label>
+              <input type="month" id="expenseFilterMonth" />
+            </div>
+            <div class="form-group" style="margin-bottom:0;">
+              <label for="expenseFilterCat">Category</label>
+              <select id="expenseFilterCat">
                 <option value="All">All Categories</option>
-                <option value="Vegetables">Vegetables</option>
-                <option value="Grocery">Grocery</option>
-                <option value="Staff">Staff</option>
-                <option value="Dairy & Paneer">Dairy &amp; Paneer</option>
-                <option value="Gas & Electricity">Gas &amp; Electricity</option>
-                <option value="Packaging">Packaging</option>
-                <option value="Rent & Maintenance">Rent &amp; Maintenance</option>
-                <option value="Other">Other</option>
+                <option value="Staff">👨‍🍳 Staff</option>
+                <option value="Vegetables">🥬 Vegetables</option>
+                <option value="Grocery">🛒 Grocery</option>
+                <option value="Dairy & Paneer">🥛 Dairy &amp; Paneer</option>
+                <option value="Gas & Electricity">🔥 Gas &amp; Electricity</option>
+                <option value="Packaging">📦 Packaging</option>
+                <option value="Rent & Maintenance">🏠 Rent &amp; Maintenance</option>
+                <option value="Other">🧾 Other</option>
               </select>
-              <input type="date" id="expenseFilterDate" style="width:auto;padding:6px 10px;font-size:0.84rem;" title="Filter by date" />
-              <button type="button" id="clearExpFilterBtn" class="btn-secondary" style="padding:6px 10px;font-size:0.82rem;">Clear</button>
+            </div>
+            <div class="form-group" style="margin-bottom:0;">
+              <label for="expenseFilterDate">Specific Date (optional)</label>
+              <input type="date" id="expenseFilterDate" />
+            </div>
+            <div style="display:flex;align-items:flex-end;">
+              <button type="button" id="clearExpFilterBtn" class="btn-secondary" style="width:100%;">Reset Filters</button>
             </div>
           </div>
+
+          <!-- Filtered Total Banner -->
+          <div id="expenseFilteredBanner" style="background:var(--gold-soft);border:1.5px solid var(--gold);border-radius:12px;padding:12px 14px;margin-bottom:12px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;"></div>
+
+          <!-- Quick Monthly Category Totals (Staff / Vegetables / Grocery / Other) -->
           <div id="expenseCategoryPills" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px;"></div>
+
+          <!-- Filtered Expense History List -->
           <div id="expensesList"></div>
         </div>
+
+        <!-- 3. OVERALL SUMMARY KPIs -->
+        <div id="expenseKpiGrid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;"></div>
       </section>
 
       <!-- TAB: CUSTOMERS DIRECTORY -->
