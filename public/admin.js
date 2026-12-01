@@ -1388,6 +1388,28 @@
     }
   });
 
+  const RIDER_APK_URL = 'https://github.com/marwad720/the-marwad-rasoi/releases/download/v1.0-rider-apk/MarwadRasoiRider.apk';
+
+  function buildRiderWelcomeWaUrl(rider) {
+    const restName = currentSettings.restaurantName || 'THE MARWAR RASOI';
+    const baseUrl = (currentSettings.publicMenuUrl || location.origin).replace(/\/+$/, '');
+    const msg = [
+      `🛵 *Welcome to ${restName} Delivery Team, ${rider.name}!*`,
+      ``,
+      `📱 *Download & Install Rider App (Android APK):*`,
+      RIDER_APK_URL,
+      ``,
+      `🌐 *Or Open Directly in Mobile Browser:*`,
+      `${baseUrl}/rider.html`,
+      ``,
+      `✅ *Your Registered Login No:* ${rider.phone}`,
+      `💰 *Delivery Payout:* ${formatMoney(rider.feePerDelivery)} per delivery`,
+      ``,
+      `Install the app, allow GPS Location permission, and sign in with your mobile number to receive live delivery alerts!`
+    ].join('\n');
+    return buildWaHref(rider.phone, msg);
+  }
+
   // ===== RIDERS TAB =====
   function renderRiders() {
     const badge = document.getElementById('riderCountBadge');
@@ -1462,6 +1484,9 @@
             </div>
 
             <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+              <a href="${buildRiderWelcomeWaUrl(r)}" target="_blank" rel="noopener" class="btn-whatsapp" style="width:auto;padding:7px 12px;font-size:0.82rem;">
+                📲 Send Rider APK
+              </a>
               <button type="button" class="btn-primary" style="padding:7px 14px;font-size:0.84rem;" data-settle-rider="${escapeHtml(r.id)}" data-balance="${r.balanceDue}">
                 💸 Mark Paid / Settle
               </button>
@@ -1549,7 +1574,16 @@
       document.getElementById('rFee').value = '30';
       renderRiders();
       renderOrders();
-      showToast(`Rider ${res.rider.name} added!`);
+      showToast(`Rider ${res.rider.name} added! Opening WhatsApp to send Rider APK link...`);
+
+      // Automatically open WhatsApp with the Rider APK download link pre-filled for the new rider
+      const waUrl = buildRiderWelcomeWaUrl(res.rider);
+      const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+      if (isMobile) {
+        window.location.href = waUrl;
+      } else {
+        window.open(waUrl, '_blank', 'noopener');
+      }
     } catch (err) {
       alert(err.message);
     }
