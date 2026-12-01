@@ -264,9 +264,20 @@
     });
   }
 
+  function isTableLockedByWaiter() {
+    return Boolean(
+      state.tableNo &&
+        state.liveTable &&
+        (state.liveTable.status === 'occupied' || (state.liveTable.items && state.liveTable.items.length > 0))
+    );
+  }
+
   function renderActionControl(item, compact = false) {
     if (state.settings.isOnline === false) {
       return `<span style="font-size:0.76rem;color:var(--text-muted);font-weight:700;">Offline</span>`;
+    }
+    if (isTableLockedByWaiter()) {
+      return `<span style="font-size:0.74rem;color:#c2410c;font-weight:700;">Ask Waiter</span>`;
     }
     const qty = state.cart[item.id] || 0;
     if (!item.available) {
@@ -357,7 +368,7 @@
 
   function renderCartBar() {
     const bill = getBill();
-    if (bill.totalQty > 0 && state.settings.isOnline !== false) {
+    if (bill.totalQty > 0 && state.settings.isOnline !== false && !isTableLockedByWaiter()) {
       el.cartBarWrap.classList.add('visible');
       el.cartCountLabel.textContent = `${bill.totalQty} ${bill.totalQty === 1 ? 'item' : 'items'} added`;
       el.cartTotalLabel.textContent = formatMoney(bill.total);
@@ -648,10 +659,13 @@
       .join('');
 
     box.innerHTML = `
-      <div class="card" style="background:#fff7ed;border:1.5px solid #fb923c;margin-bottom:0;padding:14px;">
+      <div class="card" style="background:#fff7ed;border:2px solid #ea580c;margin-bottom:0;padding:14px;">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
-          <strong style="font-size:1rem;">🪑 Table ${escapeHtml(state.tableNo)} — Live Bill</strong>
-          <span style="font-size:0.76rem;color:var(--veg);font-weight:700;">🟢 Synced with Waiter (5s)</span>
+          <strong style="font-size:1rem;">🪑 Table ${escapeHtml(state.tableNo)} — Active Order</strong>
+          <span style="font-size:0.76rem;color:#c2410c;font-weight:800;">🔒 Bill Not Settled Yet</span>
+        </div>
+        <div style="background:#ffedd5;color:#9a3412;border-radius:8px;padding:8px 10px;font-size:0.8rem;font-weight:600;margin-bottom:10px;">
+          Your table is currently active. Please ask your <strong>waiter</strong> to add more items or settle the bill. Self-ordering unlocks automatically once the waiter settles the bill.
         </div>
         ${itemsHtml}
         <div style="display:flex;justify-content:space-between;font-weight:900;font-size:1rem;margin-top:8px;color:var(--primary);">
@@ -667,8 +681,15 @@
       const resp = await fetch(`/api/tables/${encodeURIComponent(state.tableNo)}?_t=${Date.now()}`, { cache: 'no-store' });
       if (resp.ok) {
         const data = await resp.json();
+        const wasLocked = isTableLockedByWaiter();
         state.liveTable = data.table;
+        const nowLocked = isTableLockedByWaiter();
         renderLiveTableBanner();
+        if (wasLocked !== nowLocked) {
+          if (nowLocked) state.cart = {};
+          renderMenu();
+          renderCartBar();
+        }
       }
     } catch (_) {}
   }
