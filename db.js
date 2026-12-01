@@ -1555,11 +1555,13 @@ async function deleteMenuItem(itemId) {
 }
 
 // ===== ORDERS + CUSTOMER RECORDING =====
-async function createOrder({ items, customer }) {
+async function createOrder({ items, customer, orderType = 'delivery', tableNo = '' }) {
   const settings = await getSettings();
+  const isDineIn = orderType === 'dine_in' || Boolean(tableNo);
   const subtotal = items.reduce((sum, i) => sum + Number(i.price) * Number(i.qty), 0);
-  const deliveryFee =
-    settings.freeDeliveryAbove > 0 && subtotal >= settings.freeDeliveryAbove
+  const deliveryFee = isDineIn
+    ? 0
+    : settings.freeDeliveryAbove > 0 && subtotal >= settings.freeDeliveryAbove
       ? 0
       : Number(settings.deliveryFee || 0);
   const total = subtotal + deliveryFee;
@@ -1584,6 +1586,8 @@ async function createOrder({ items, customer }) {
 
   const order = {
     id: `ORD-${orderNum}`,
+    orderType: isDineIn ? 'dine_in' : 'delivery',
+    tableNo: tableNo ? String(tableNo) : '',
     createdAt: nowIso,
     dateKey,
     status: 'pending_payment',
@@ -2301,9 +2305,11 @@ async function addCustomerOrderToTable(tableNo, { items, customer }) {
   }
   const savedTable = await saveTableDoc(table);
 
-  // Also log an order notification so kitchen alarm rings immediately
+  // Also log an order notification so kitchen alarm rings immediately (no delivery fee for Dine-In)
   const order = await createOrder({
     items,
+    orderType: 'dine_in',
+    tableNo: table.tableNo,
     customer: {
       name: (customer && customer.name) || `Table ${table.tableNo} Guest`,
       phone: (customer && customer.phone) || 'Dine-In',
