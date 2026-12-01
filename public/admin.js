@@ -622,6 +622,15 @@
           ? `<a href="${escapeHtml(order.customer.locationUrl)}" target="_blank" rel="noopener" style="font-weight:700;color:#0284c7;">📍 Open Live Location in Google Maps ↗</a>`
           : `<span style="color:var(--text-muted);">Not shared in form (check WhatsApp chat)</span>`;
 
+        const isDineIn =
+          order.orderType === 'dine_in' ||
+          order.orderType === 'dine_in_kot' ||
+          Boolean(order.tableNo) ||
+          String(order.id || '').startsWith('KOT-') ||
+          String(order.id || '').startsWith('TBL-') ||
+          String(order.customer?.address || '').includes('DINE-IN');
+        const isKot = order.orderType === 'dine_in_kot' || String(order.id || '').startsWith('KOT-');
+
         const statusOptions = Object.entries(STATUS_LABELS)
           .map(
             ([val, label]) =>
@@ -634,7 +643,8 @@
             <div class="order-card-header">
               <div>
                 <strong style="font-size:1.05rem;">${escapeHtml(order.id)}</strong>
-                <span class="status-badge status-${escapeHtml(order.status)}" style="margin-left:8px;">
+                ${isDineIn ? `<span style="background:#ffedd5;color:#c2410c;padding:3px 9px;border-radius:999px;font-size:0.74rem;font-weight:800;margin-left:6px;">${isKot ? '👨‍🍳 Kitchen KOT' : '🪑 Dine-In'}</span>` : ''}
+                <span class="status-badge status-${escapeHtml(order.status)}" style="margin-left:6px;">
                   ${STATUS_LABELS[order.status] || order.status}
                 </span>
                 <div style="font-size:0.78rem;color:var(--text-muted);margin-top:2px;">
@@ -647,17 +657,20 @@
             </div>
 
             <div class="customer-detail-grid">
-              <div><strong>👤 Customer:</strong> ${escapeHtml(order.customer.name)}</div>
-              <div>
-                <strong>📞 Contact No:</strong>
-                <a href="tel:${escapeHtml(order.customer.phone)}" style="font-weight:700;">${escapeHtml(order.customer.phone)}</a>
-              </div>
+              <div><strong>${isDineIn ? '🪑 Guest / Table:' : '👤 Customer:'}</strong> ${escapeHtml(order.customer.name)}</div>
+              ${
+                !isDineIn || (order.customer.phone && order.customer.phone !== 'Dine-In')
+                  ? `<div><strong>📞 Contact No:</strong> <a href="tel:${escapeHtml(order.customer.phone)}" style="font-weight:700;">${escapeHtml(order.customer.phone)}</a></div>`
+                  : ''
+              }
               <div style="grid-column:1 / -1;">
-                <strong>🏠 Address:</strong> ${escapeHtml(order.customer.address)}
+                <strong>${isDineIn ? '🪑 Table:' : '🏠 Address:'}</strong> ${escapeHtml(order.customer.address)}
               </div>
-              <div style="grid-column:1 / -1;">
-                <strong>🗺️ Location:</strong> ${locHtml}
-              </div>
+              ${
+                !isDineIn
+                  ? `<div style="grid-column:1 / -1;"><strong>🗺️ Location:</strong> ${locHtml}</div>`
+                  : ''
+              }
               ${
                 order.customer.notes
                   ? `<div style="grid-column:1 / -1;"><strong>📝 Notes:</strong> ${escapeHtml(order.customer.notes)}</div>`
@@ -667,18 +680,26 @@
 
             <div style="margin-bottom:14px;padding:0 4px;">
               ${itemsHtml}
-              <div style="display:flex;justify-content:space-between;font-size:0.84rem;color:var(--text-muted);margin-top:4px;border-top:1px dashed var(--border);padding-top:6px;">
-                <span>Delivery Charge</span>
-                <span>${order.deliveryFee === 0 ? 'FREE' : formatMoney(order.deliveryFee)}</span>
-              </div>
+              ${
+                !isDineIn
+                  ? `<div style="display:flex;justify-content:space-between;font-size:0.84rem;color:var(--text-muted);margin-top:4px;border-top:1px dashed var(--border);padding-top:6px;">
+                      <span>Delivery Charge</span>
+                      <span>${order.deliveryFee === 0 ? 'FREE' : formatMoney(order.deliveryFee)}</span>
+                    </div>`
+                  : ''
+              }
             </div>
 
-            ${renderOrderDeliveryBox(order)}
+            ${isDineIn ? '' : renderOrderDeliveryBox(order)}
 
             <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;">
-              <button type="button" class="btn-whatsapp" style="width:auto;padding:9px 14px;font-size:0.86rem;" data-payqr="${escapeHtml(order.id)}">
-                💳 Share Payment QR on WhatsApp
-              </button>
+              ${
+                isKot
+                  ? `<span style="font-size:0.82rem;color:var(--text-muted);font-weight:700;">🍽️ Dine-In Kitchen Ticket — Settle bill in 🪑 Tables</span>`
+                  : `<button type="button" class="btn-whatsapp" style="width:auto;padding:9px 14px;font-size:0.86rem;" data-payqr="${escapeHtml(order.id)}">
+                      💳 Share Payment QR on WhatsApp
+                    </button>`
+              }
               <div style="display:flex;align-items:center;gap:8px;">
                 <label style="font-size:0.8rem;font-weight:700;color:var(--text-muted);white-space:nowrap;">Status:</label>
                 <select style="width:auto;padding:7px 10px;font-size:0.84rem;" data-status-order="${escapeHtml(order.id)}">
