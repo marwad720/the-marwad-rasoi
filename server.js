@@ -213,6 +213,15 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 201, { item: saved });
     }
 
+    // Admin: Delete entire menu category (and all items in it)
+    const menuCatMatch = pathname.match(/^\/api\/menu\/category\/([^/]+)$/);
+    if (menuCatMatch && method === 'DELETE') {
+      if (!(await verifyAdmin(req))) return sendJson(res, 401, { error: 'Unauthorized' });
+      const catName = decodeURIComponent(menuCatMatch[1]);
+      const deletedCount = await db.deleteMenuCategory(catName);
+      return sendJson(res, 200, { deleted: true, category: catName, deletedCount });
+    }
+
     // Admin: Update or delete menu item
     const menuMatch = pathname.match(/^\/api\/menu\/([^/]+)$/);
     if (menuMatch) {

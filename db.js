@@ -1557,6 +1557,21 @@ async function deleteMenuItem(itemId) {
   return true;
 }
 
+async function deleteMenuCategory(categoryName) {
+  const target = String(categoryName || '').trim();
+  if (!target) return 0;
+  if (dbMode === 'mongodb') {
+    const res = await mongoDb.collection('menu').deleteMany({ category: target });
+    return res.deletedCount || 0;
+  }
+  const store = readLocalStore();
+  const before = store.menu.length;
+  store.menu = store.menu.filter((m) => String(m.category || '').trim() !== target);
+  const removed = before - store.menu.length;
+  if (removed > 0) writeLocalStore(store);
+  return removed;
+}
+
 // ===== ORDERS + CUSTOMER RECORDING =====
 async function createOrder({ items, customer, orderType = 'delivery', tableNo = '' }) {
   const settings = await getSettings();
@@ -2546,6 +2561,7 @@ module.exports = {
   addMenuItem,
   updateMenuItem,
   deleteMenuItem,
+  deleteMenuCategory,
   createOrder,
   getOrders,
   getOrderById,
