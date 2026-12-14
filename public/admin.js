@@ -2448,6 +2448,12 @@
     document.getElementById('sCurrency').value = currentSettings.currency || '₹';
     document.getElementById('sDeliveryFee').value = currentSettings.deliveryFee ?? 0;
     document.getElementById('sFreeAbove').value = currentSettings.freeDeliveryAbove ?? 0;
+    const radEl = document.getElementById('sDeliveryRadiusKm');
+    if (radEl) radEl.value = currentSettings.deliveryRadiusKm ?? 5;
+    const latEl = document.getElementById('sRestaurantLat');
+    if (latEl) latEl.value = currentSettings.restaurantLat ?? 26.9056;
+    const lngEl = document.getElementById('sRestaurantLng');
+    if (lngEl) lngEl.value = currentSettings.restaurantLng ?? 75.7366;
     document.getElementById('sUpiId').value = currentSettings.upiId || '';
     pendingQrDataUrl = currentSettings.paymentQrDataUrl || '';
     updateQrPreviewUI();
@@ -2482,6 +2488,33 @@
     updateQrPreviewUI();
   });
 
+  const captureShopGpsBtn = document.getElementById('captureShopGpsBtn');
+  if (captureShopGpsBtn) {
+    captureShopGpsBtn.addEventListener('click', () => {
+      if (!navigator.geolocation) {
+        alert('GPS is not supported on this device/browser. Please enter Latitude & Longitude manually.');
+        return;
+      }
+      captureShopGpsBtn.disabled = true;
+      captureShopGpsBtn.textContent = '📡 Detecting Shop GPS...';
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          document.getElementById('sRestaurantLat').value = pos.coords.latitude.toFixed(6);
+          document.getElementById('sRestaurantLng').value = pos.coords.longitude.toFixed(6);
+          captureShopGpsBtn.disabled = false;
+          captureShopGpsBtn.textContent = '✅ Shop GPS Captured (Click Save)';
+          showToast('Shop GPS captured — tap Save All Settings!');
+        },
+        (err) => {
+          captureShopGpsBtn.disabled = false;
+          captureShopGpsBtn.textContent = '📍 Capture Shop GPS (Use Current Location)';
+          alert(`Could not capture GPS: ${err.message}`);
+        },
+        { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 }
+      );
+    });
+  }
+
   document.getElementById('settingsForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     try {
@@ -2495,6 +2528,9 @@
         currency: document.getElementById('sCurrency').value.trim() || '₹',
         deliveryFee: Number(document.getElementById('sDeliveryFee').value) || 0,
         freeDeliveryAbove: Number(document.getElementById('sFreeAbove').value) || 0,
+        deliveryRadiusKm: Math.max(0, Number(document.getElementById('sDeliveryRadiusKm')?.value) || 0),
+        restaurantLat: Number(document.getElementById('sRestaurantLat')?.value) || 26.9056,
+        restaurantLng: Number(document.getElementById('sRestaurantLng')?.value) || 75.7366,
         upiId: document.getElementById('sUpiId').value.trim(),
         paymentQrDataUrl: pendingQrDataUrl
       };

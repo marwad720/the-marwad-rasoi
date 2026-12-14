@@ -473,6 +473,32 @@
     return lines.join('\n');
   }
 
+  function calcDistanceKm(lat1, lng1, lat2, lng2) {
+    const toRad = (deg) => (deg * Math.PI) / 180;
+    const dLat = toRad(lat2 - lat1);
+    const dLng = toRad(lng2 - lng1);
+    const a =
+      Math.sin(dLat / 2) ** 2 +
+      Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+    return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  }
+
+  function getDeliveryRadiusCheck(lat, lng) {
+    const radiusKm = Number(state.settings.deliveryRadiusKm || 0);
+    const restLat = Number(state.settings.restaurantLat);
+    const restLng = Number(state.settings.restaurantLng);
+    if (!Number.isFinite(restLat) || !Number.isFinite(restLng) || !Number.isFinite(lat) || !Number.isFinite(lng)) {
+      return { checked: false, allowed: true, distanceKm: null, radiusKm };
+    }
+    const distanceKm = Number(calcDistanceKm(restLat, restLng, lat, lng).toFixed(2));
+    return {
+      checked: true,
+      allowed: radiusKm <= 0 || distanceKm <= radiusKm,
+      distanceKm,
+      radiusKm
+    };
+  }
+
   // Geolocation capture
   el.captureLocationBtn.addEventListener('click', () => {
     if (!navigator.geolocation) {
@@ -491,10 +517,19 @@
         state.capturedLng = Number(lng);
         const mapsUrl = `https://maps.google.com/?q=${lat},${lng}`;
         el.custLocationUrl.value = mapsUrl;
-        el.locationStatus.innerHTML = `✅ Location captured! <a href="${mapsUrl}" target="_blank" rel="noopener">Preview on Google Maps</a>`;
+        const radCheck = getDeliveryRadiusCheck(state.capturedLat, state.capturedLng);
+        if (radCheck.checked && !radCheck.allowed) {
+          el.locationStatus.innerHTML = `<span style="color:#dc2626;font-weight:700;">❌ Sorry! You are ${radCheck.distanceKm.toFixed(1)} km away. We currently deliver within ${radCheck.radiusKm} km.</span>`;
+          showToast(`Outside ${radCheck.radiusKm} km delivery radius`);
+        } else if (radCheck.checked && radCheck.radiusKm > 0) {
+          el.locationStatus.innerHTML = `<span style="color:#15803d;font-weight:700;">✅ Location captured (${radCheck.distanceKm.toFixed(1)} km away — within ${radCheck.radiusKm} km delivery zone)!</span> <a href="${mapsUrl}" target="_blank" rel="noopener">Preview</a>`;
+          showToast('Live location attached!');
+        } else {
+          el.locationStatus.innerHTML = `✅ Location captured! <a href="${mapsUrl}" target="_blank" rel="noopener">Preview on Google Maps</a>`;
+          showToast('Live location attached!');
+        }
         el.captureLocationBtn.disabled = false;
         el.captureLocationBtn.textContent = '📍 Update My Live GPS Location';
-        showToast('Live location attached!');
       },
       (err) => {
         el.captureLocationBtn.disabled = false;
@@ -516,6 +551,29 @@
     if (!restaurantPhone) {
       alert('Restaurant WhatsApp number is not configured yet. Please set it in the Owner Panel.');
       return;
+    }
+
+    // Check Delivery Radius on client before submitting (for online delivery orders)
+    if (!state.tableNo) {
+      let checkLat = state.capturedLat;
+      let checkLng = state.capturedLng;
+      const locUrl = el.custLocationUrl.value.trim();
+      if ((checkLat == null || checkLng == null) && locUrl) {
+        const m = locUrl.match(/(-?\d+\.\d+)\s*,\s*(-?\d+\.\d+)/);
+        if (m) {
+          checkLat = Number(m[1]);
+          checkLng = Number(m[2]);
+        }
+      }
+      if (checkLat != null && checkLng != null) {
+        const radCheck = getDeliveryRadiusCheck(checkLat, checkLng);
+        if (radCheck.checked && !radCheck.allowed) {
+          alert(
+            `Sorry! Your location is ${radCheck.distanceKm.toFixed(1)} km away. ${state.settings.restaurantName || 'We'} currently deliver within ${radCheck.radiusKm} km.`
+          );
+          return;
+        }
+      }
     }
 
     saveCustomerLocally();
