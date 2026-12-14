@@ -87,6 +87,17 @@
       <div class="modal-body" id="checkoutStep">
         <div id="cartItemsList"></div>
 
+        <!-- Scratch Card Coupon Apply Box (Online Delivery Only, Excludes Mutton, Min ₹499) -->
+        <div id="couponApplyBox" style="background:#fffbeb;border:1.5px dashed #d4a02a;border-radius:12px;padding:10px 12px;margin:10px 0;">
+          <div style="font-size:0.78rem;font-weight:800;color:#92400e;margin-bottom:6px;">🎁 Have a Scratch Card Coupon? (Min ₹499 • Excl. Mutton)</div>
+          <div style="display:flex;gap:6px;">
+            <input type="text" id="couponCodeInput" placeholder="Enter code e.g. TMR-4821" style="flex:1;text-transform:uppercase;font-weight:700;padding:8px 10px;border:1px solid #d4a02a;border-radius:8px;" />
+            <button type="button" id="applyCouponBtn" class="btn-primary" style="padding:8px 14px;font-size:0.84rem;">Apply</button>
+            <button type="button" id="removeCouponBtn" class="btn-secondary" style="display:none;padding:8px 10px;font-size:0.8rem;">✕</button>
+          </div>
+          <div id="couponStatusMsg" style="font-size:0.76rem;margin-top:5px;"></div>
+        </div>
+
         <div class="bill-box" id="billSummary"></div>
 
         <div class="info-note">
@@ -158,6 +169,15 @@
               ⬇️ Save QR Image
             </button>
           </div>
+        </div>
+
+        <!-- Automatic Scratch Card Reward Banner for Next Delivery Order -->
+        <div id="rewardScratchBanner" style="display:none;background:linear-gradient(135deg,#24160c,#3b2210);border:2px solid #f5b041;border-radius:14px;padding:12px 14px;margin-bottom:12px;color:#fff;">
+          <div style="font-size:0.82rem;font-weight:800;color:#fde68a;margin-bottom:4px;">🎁 YOU WON A SCRATCH CARD FOR YOUR NEXT ORDER!</div>
+          <div style="font-size:0.76rem;color:#e7d5bc;margin-bottom:9px;">Scratch to reveal your surprise discount (Min ₹499 • Excl. Mutton items)</div>
+          <a id="openRewardScratchBtn" href="#" target="_blank" rel="noopener" class="btn-primary" style="display:inline-block;background:linear-gradient(135deg,#f5b041,#d4891a);color:#1a120b;font-weight:900;padding:9px 16px;font-size:0.86rem;">
+            ✨ Scratch &amp; Reveal My Coupon →
+          </a>
         </div>
 
         <div class="info-note" style="text-align:left;margin-bottom:12px;">

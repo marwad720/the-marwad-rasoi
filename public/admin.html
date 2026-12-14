@@ -618,6 +618,29 @@
             </div>
 
             <hr style="border:none;border-top:1px solid var(--border);margin:16px 0;" />
+            <h3 style="font-size:1rem;margin-bottom:6px;">🎁 Delivery Scratch Card Coupons (Excludes Mutton Items)</h3>
+            <p style="font-size:0.82rem;color:var(--text-muted);margin-bottom:10px;">
+              Automatically rewards delivery customers with a single-use Scratch Card for their next order. Mutton dishes are automatically excluded from coupon discounts.
+            </p>
+            <div class="grid-2">
+              <div class="form-group">
+                <label>Scratch Card Coupons</label>
+                <select id="sScratchEnabled">
+                  <option value="true">✅ Enabled (ON)</option>
+                  <option value="false">🚫 Disabled (OFF)</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label>Minimum Eligible Order Value (₹, excl. Mutton)</label>
+                <input type="number" id="sScratchMinOrder" min="0" step="1" placeholder="499" />
+              </div>
+              <div class="form-group">
+                <label>Coupon Validity (Days)</label>
+                <input type="number" id="sScratchExpiryDays" min="1" max="90" step="1" placeholder="10" />
+              </div>
+            </div>
+
+            <hr style="border:none;border-top:1px solid var(--border);margin:16px 0;" />
             <h3 style="font-size:1rem;margin-bottom:10px;">💳 Payment QR Confirmation Setup</h3>
 
             <div class="grid-2">

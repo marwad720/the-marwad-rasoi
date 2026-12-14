@@ -3,6 +3,7 @@
 
   const urlParams = new URLSearchParams(location.search);
   const tableNoParam = (urlParams.get('table') || '').trim();
+  const couponParam = (urlParams.get('coupon') || '').trim().toUpperCase();
 
   const state = {
     settings: {
@@ -21,7 +22,8 @@
     vegOnly: false,
     searchQuery: '',
     capturedLat: null,
-    capturedLng: null
+    capturedLng: null,
+    appliedCoupon: null
   };
 
   // DOM refs
@@ -432,15 +434,90 @@
         ? '<span style="color:var(--veg);font-weight:700;">FREE</span>'
         : formatMoney(bill.deliveryFee);
 
+    const couponBox = document.getElementById('couponApplyBox');
+    if (couponBox) {
+      couponBox.style.display = state.tableNo || state.staticMode ? 'none' : 'block';
+    }
+    const couponInput = document.getElementById('couponCodeInput');
+    if (couponInput && couponParam && !couponInput.value && !state.appliedCoupon) {
+      couponInput.value = couponParam;
+    }
+
+    const discount = !state.tableNo && state.appliedCoupon ? Number(state.appliedCoupon.discount || 0) : 0;
+    const grandTotal = Math.max(0, bill.subtotal + bill.deliveryFee - discount);
+
     el.billSummary.innerHTML = `
       <div class="bill-row"><span>Item Subtotal</span><span>${formatMoney(bill.subtotal)}</span></div>
       <div class="bill-row">
         <span>Delivery Charge ${freeAbove > 0 ? `(Free above ${formatMoney(freeAbove)})` : ''}</span>
         <span>${feeLabel}</span>
       </div>
-      <div class="bill-row total"><span>Grand Total</span><span>${formatMoney(bill.total)}</span></div>
+      ${
+        discount > 0
+          ? `<div class="bill-row" style="color:#15803d;font-weight:700;">
+              <span>🎁 Coupon (${escapeHtml(state.appliedCoupon.code)} • excl. Mutton)</span>
+              <span>−${formatMoney(discount)}</span>
+            </div>`
+          : ''
+      }
+      <div class="bill-row total"><span>Grand Total</span><span>${formatMoney(grandTotal)}</span></div>
     `;
   }
+
+  document.getElementById('applyCouponBtn')?.addEventListener('click', async () => {
+    const inp = document.getElementById('couponCodeInput');
+    const msgEl = document.getElementById('couponStatusMsg');
+    const rmBtn = document.getElementById('removeCouponBtn');
+    const code = (inp?.value || '').trim().toUpperCase();
+    if (!code) {
+      if (msgEl) msgEl.innerHTML = '<span style="color:#dc2626;">Please enter a coupon code.</span>';
+      return;
+    }
+    const bill = getBill();
+    try {
+      const resp = await fetch('/api/coupons/validate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          code,
+          items: bill.items.map((i) => ({ id: i.id, name: i.name, category: i.category, price: i.price, qty: i.qty })),
+          customerPhone: el.custPhone?.value?.trim() || ''
+        })
+      });
+      const data = await resp.json();
+      if (!resp.ok) throw new Error(data.error || 'Invalid coupon');
+      state.appliedCoupon = {
+        code: data.coupon.code,
+        title: data.coupon.title,
+        discount: Number(data.discount || 0),
+        note: data.note || ''
+      };
+      if (msgEl) {
+        msgEl.innerHTML = `<span style="color:#15803d;font-weight:700;">✅ ${escapeHtml(data.coupon.title)} applied (−${formatMoney(data.discount)})! ${escapeHtml(data.note || '')}</span>`;
+      }
+      if (rmBtn) rmBtn.style.display = 'inline-block';
+      renderCheckoutCart();
+      renderCartBar();
+      showToast(`Coupon ${code} applied!`);
+    } catch (err) {
+      state.appliedCoupon = null;
+      if (msgEl) msgEl.innerHTML = `<span style="color:#dc2626;font-weight:700;">❌ ${escapeHtml(err.message)}</span>`;
+      if (rmBtn) rmBtn.style.display = 'none';
+      renderCheckoutCart();
+    }
+  });
+
+  document.getElementById('removeCouponBtn')?.addEventListener('click', () => {
+    state.appliedCoupon = null;
+    const inp = document.getElementById('couponCodeInput');
+    const msgEl = document.getElementById('couponStatusMsg');
+    const rmBtn = document.getElementById('removeCouponBtn');
+    if (inp) inp.value = '';
+    if (msgEl) msgEl.textContent = '';
+    if (rmBtn) rmBtn.style.display = 'none';
+    renderCheckoutCart();
+    renderCartBar();
+  });
 
   function openModal() {
     el.modalTitle.textContent = 'Review Order & Send on WhatsApp';
@@ -596,7 +673,8 @@
     saveCustomerLocally();
 
     const payload = {
-      items: bill.items.map((i) => ({ id: i.id, name: i.name, price: i.price, qty: i.qty })),
+      items: bill.items.map((i) => ({ id: i.id, name: i.name, category: i.category, price: i.price, qty: i.qty })),
+      couponCode: state.appliedCoupon ? state.appliedCoupon.code : '',
       customer: {
         name: el.custName.value.trim(),
         phone: el.custPhone.value.trim(),
@@ -649,6 +727,23 @@
       const waUrl = `https://wa.me/${restaurantPhone}?text=${encodeURIComponent(msg)}`;
 
       // Render Automatic Payment Scanner QR right after placing order!
+      state.appliedCoupon = null;
+      const couponInp = document.getElementById('couponCodeInput');
+      const couponMsg = document.getElementById('couponStatusMsg');
+      const couponRm = document.getElementById('removeCouponBtn');
+      if (couponInp) couponInp.value = '';
+      if (couponMsg) couponMsg.textContent = '';
+      if (couponRm) couponRm.style.display = 'none';
+
+      const scratchBanner = document.getElementById('rewardScratchBanner');
+      const scratchBtn = document.getElementById('openRewardScratchBtn');
+      if (scratchBanner && scratchBtn && order.rewardCoupon && order.rewardCoupon.code) {
+        scratchBtn.href = `./scratch.html?code=${encodeURIComponent(order.rewardCoupon.code)}`;
+        scratchBanner.style.display = 'block';
+      } else if (scratchBanner) {
+        scratchBanner.style.display = 'none';
+      }
+
       el.confirmedOrderId.textContent = order.id;
       const amtEl = document.getElementById('confirmedOrderAmount');
       if (amtEl) amtEl.textContent = formatMoney(order.total);

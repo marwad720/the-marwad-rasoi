@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>🎁 Scratch &amp; Win • THE MARWAR RASOI</title>
+  <link rel="icon" type="image/svg+xml" href="./logo.svg" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      min-height: 100vh;
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      background: radial-gradient(circle at top, #3b2210 0%, #160d07 75%);
+      color: #fff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+    }
+    .wrap {
+      width: 100%;
+      max-width: 410px;
+      background: linear-gradient(160deg, #24160c, #170e07);
+      border: 2px solid #d4a02a;
+      border-radius: 22px;
+      padding: 22px 18px 20px;
+      text-align: center;
+      box-shadow: 0 20px 55px rgba(0, 0, 0, 0.55);
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .brand img {
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      border: 1.5px solid #d4a02a;
+    }
+    .brand-name {
+      font-family: Georgia, serif;
+      font-size: 1.15rem;
+      font-weight: 800;
+      color: #fde68a;
+      letter-spacing: 0.6px;
+    }
+    .sub-pill {
+      display: inline-block;
+      background: rgba(212, 160, 42, 0.16);
+      border: 1px solid rgba(212, 160, 42, 0.5);
+      color: #fde68a;
+      font-size: 0.74rem;
+      font-weight: 700;
+      padding: 4px 12px;
+      border-radius: 999px;
+      margin-bottom: 14px;
+      letter-spacing: 0.5px;
+    }
+    .scratch-stage {
+      position: relative;
+      width: 100%;
+      max-width: 320px;
+      height: 220px;
+      margin: 0 auto 14px;
+      border-radius: 18px;
+      overflow: hidden;
+      border: 2.5px solid #f5b041;
+      background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%);
+      box-shadow: inset 0 0 24px rgba(180, 83, 9, 0.15);
+      user-select: none;
+      touch-action: none;
+    }
+    .reward-under {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      color: #1c1108;
+    }
+    .reward-emoji { font-size: 2.3rem; margin-bottom: 4px; }
+    .reward-title {
+      font-family: Georgia, serif;
+      font-size: 1.7rem;
+      font-weight: 900;
+      color: #9a3412;
+      line-height: 1.15;
+    }
+    .reward-sub {
+      font-size: 0.8rem;
+      color: #573619;
+      margin-top: 6px;
+      line-height: 1.35;
+    }
+    .code-box {
+      margin-top: 10px;
+      background: #1c1108;
+      color: #fde68a;
+      padding: 6px 16px;
+      border-radius: 10px;
+      font-family: monospace;
+      font-size: 1.15rem;
+      font-weight: 900;
+      letter-spacing: 2px;
+      border: 1.5px dashed #f5b041;
+    }
+    #scratchCanvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      cursor: pointer;
+      transition: opacity 0.45s ease;
+    }
+    .hint {
+      font-size: 0.8rem;
+      color: #d6c3a5;
+      margin-bottom: 14px;
+    }
+    .actions {
+      display: none;
+      flex-direction: column;
+      gap: 9px;
+      margin-top: 6px;
+    }
+    .actions.show { display: flex; }
+    .btn {
+      display: inline-block;
+      width: 100%;
+      padding: 12px 16px;
+      border-radius: 12px;
+      font-weight: 800;
+      font-size: 0.92rem;
+      text-decoration: none;
+      border: none;
+      cursor: pointer;
+    }
+    .btn-gold {
+      background: linear-gradient(135deg, #f5b041, #d4891a);
+      color: #1a120b;
+    }
+    .btn-outline {
+      background: rgba(255, 255, 255, 0.08);
+      color: #fde68a;
+      border: 1px solid rgba(212, 160, 42, 0.5);
+    }
+    .terms {
+      margin-top: 14px;
+      font-size: 0.74rem;
+      color: #bda88a;
+      line-height: 1.45;
+      background: rgba(255, 255, 255, 0.05);
+      border-radius: 10px;
+      padding: 9px 11px;
+      text-align: left;
+    }
+    .status-err {
+      padding: 28px 12px;
+      color: #fca5a5;
+      font-weight: 700;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="brand">
+      <img src="./logo.svg" alt="TMR Logo" />
+      <div class="brand-name" id="restName">THE MARWAR RASOI</div>
+    </div>
+    <div class="sub-pill" id="greetingPill">🎁 DELIVERY THANK-YOU REWARD</div>
+
+    <div id="loadingBox" style="padding:36px 0;color:#fde68a;">Loading your Scratch Card...</div>
+    <div id="errorBox" class="status-err" style="display:none;"></div>
+
+    <div id="cardContent" style="display:none;">
+      <div class="scratch-stage">
+        <div class="reward-under">
+          <div class="reward-emoji">🎉</div>
+          <div class="reward-title" id="rewardTitle">₹50 OFF</div>
+          <div class="reward-sub" id="rewardSub"></div>
+          <div class="code-box" id="rewardCode">TMR-0000</div>
+        </div>
+        <canvas id="scratchCanvas" width="320" height="220"></canvas>
+      </div>
+
+      <div class="hint" id="scratchHint">👆 Scratch the gold card above with your finger to reveal your reward!</div>
+
+      <div class="actions" id="revealedActions">
+        <button type="button" id="copyCodeBtn" class="btn btn-outline">📋 Copy Coupon Code</button>
+        <a id="orderNowBtn" href="/" class="btn btn-gold">🍽️ Order Now &amp; Auto-Apply Coupon →</a>
+      </div>
+
+      <div class="terms" id="termsBox"></div>
+    </div>
+  </div>
+
+  <script>
+    (async () => {
+      const params = new URLSearchParams(window.location.search);
+      const code = (params.get('code') || '').trim().toUpperCase();
+      const loadingBox = document.getElementById('loadingBox');
+      const errorBox = document.getElementById('errorBox');
+      const cardContent = document.getElementById('cardContent');
+
+      if (!code) {
+        loadingBox.style.display = 'none';
+        errorBox.style.display = 'block';
+        errorBox.textContent = 'Invalid scratch card link.';
+        return;
+      }
+
+      try {
+        const resp = await fetch(`/api/coupons/${encodeURIComponent(code)}`);
+        const data = await resp.json();
+        if (!resp.ok) throw new Error(data.error || 'Scratch card not found');
+
+        const c = data.coupon;
+        document.getElementById('restName').textContent = data.restaurantName || 'THE MARWAR RASOI';
+        document.getElementById('greetingPill').textContent = `🎁 FOR ${String(c.customerName || 'VALUED GUEST').toUpperCase()}`;
+        document.getElementById('rewardTitle').textContent = c.used ? 'ALREADY USED' : c.title;
+        document.getElementById('rewardSub').textContent = c.used
+          ? 'This coupon has already been redeemed.'
+          : c.subtitle;
+        document.getElementById('rewardCode').textContent = c.code;
+
+        const expDate = c.expiresAt ? new Date(c.expiresAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+        document.getElementById('termsBox').innerHTML =
+          `<strong>Coupon Terms:</strong><br/>` +
+          `• Valid on Online Delivery orders of <strong>₹${c.minOrder || 499}+</strong> (non-Mutton items).<br/>` +
+          `• <strong>Mutton items are excluded</strong> from coupon discount.<br/>` +
+          `• Single-use &amp; valid until <strong>${expDate}</strong>.`;
+
+        document.getElementById('orderNowBtn').href = `/?coupon=${encodeURIComponent(c.code)}`;
+        document.getElementById('copyCodeBtn').addEventListener('click', () => {
+          navigator.clipboard?.writeText(c.code).catch(() => {});
+          document.getElementById('copyCodeBtn').textContent = `✅ Copied: ${c.code}`;
+        });
+
+        loadingBox.style.display = 'none';
+        cardContent.style.display = 'block';
+
+        const canvas = document.getElementById('scratchCanvas');
+        const ctx = canvas.getContext('2d');
+        const actions = document.getElementById('revealedActions');
+        const hint = document.getElementById('scratchHint');
+        let revealed = Boolean(c.scratched || c.used);
+
+        function finishReveal() {
+          if (revealed) return;
+          revealed = true;
+          canvas.style.opacity = '0';
+          canvas.style.pointerEvents = 'none';
+          actions.classList.add('show');
+          hint.textContent = c.used ? 'This coupon has already been redeemed.' : '🎊 Congratulations! Use your code on your next delivery order!';
+          fetch(`/api/coupons/${encodeURIComponent(c.code)}/scratch`, { method: 'POST' }).catch(() => {});
+        }
+
+        if (revealed) {
+          canvas.style.display = 'none';
+          actions.classList.add('show');
+          hint.textContent = c.used ? 'This coupon has already been redeemed.' : '🎊 Reward Revealed! Tap below to order with your coupon.';
+          return;
+        }
+
+        // Draw shimmering royal gold foil cover
+        const grad = ctx.createLinearGradient(0, 0, canvas.width, canvas.height);
+        grad.addColorStop(0, '#f5c55a');
+        grad.addColorStop(0.45, '#d49a24');
+        grad.addColorStop(0.7, '#f8d57a');
+        grad.addColorStop(1, '#b87d14');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        // Pattern dots
+        ctx.fillStyle = 'rgba(255,255,255,0.22)';
+        for (let x = 16; x < canvas.width; x += 28) {
+          for (let y = 16; y < canvas.height; y += 28) {
+            ctx.beginPath();
+            ctx.arc(x, y, 2.2, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+        ctx.fillStyle = '#3b2208';
+        ctx.font = 'bold 24px Georgia, serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('🎁 SCRATCH HERE', canvas.width / 2, 102);
+        ctx.font = 'bold 14px sans-serif';
+        ctx.fillText('Swipe to reveal your royal reward!', canvas.width / 2, 132);
+
+        let drawing = false;
+        let strokes = 0;
+
+        function getPos(e) {
+          const rect = canvas.getBoundingClientRect();
+          const pt = e.touches ? e.touches[0] : e;
+          return {
+            x: ((pt.clientX - rect.left) / rect.width) * canvas.width,
+            y: ((pt.clientY - rect.top) / rect.height) * canvas.height
+          };
+        }
+
+        function scratchAt(e) {
+          if (!drawing || revealed) return;
+          e.preventDefault();
+          const { x, y } = getPos(e);
+          ctx.globalCompositeOperation = 'destination-out';
+          ctx.beginPath();
+          ctx.arc(x, y, 26, 0, Math.PI * 2);
+          ctx.fill();
+          strokes++;
+          if (strokes % 10 === 0) {
+            const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+            let cleared = 0;
+            const total = canvas.width * canvas.height;
+            for (let i = 3; i < imgData.length; i += 16) {
+              if (imgData[i] === 0) cleared++;
+            }
+            if (cleared / (total / 4) > 0.36) {
+              finishReveal();
+            }
+          }
+        }
+
+        canvas.addEventListener('mousedown', (e) => { drawing = true; scratchAt(e); });
+        window.addEventListener('mouseup', () => { drawing = false; });
+        canvas.addEventListener('mousemove', scratchAt);
+        canvas.addEventListener('touchstart', (e) => { drawing = true; scratchAt(e); }, { passive: false });
+        window.addEventListener('touchend', () => { drawing = false; });
+        canvas.addEventListener('touchmove', scratchAt, { passive: false });
+      } catch (err) {
+        loadingBox.style.display = 'none';
+        errorBox.style.display = 'block';
+        errorBox.textContent = err.message || 'Could not load scratch card.';
+      }
+    })();
+  </script>
+</body>
+</html>

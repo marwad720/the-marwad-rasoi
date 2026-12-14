@@ -839,6 +839,14 @@
                     </div>`
                   : ''
               }
+              ${
+                order.discount > 0 && order.appliedCoupon
+                  ? `<div style="display:flex;justify-content:space-between;font-size:0.84rem;color:#15803d;font-weight:700;margin-top:4px;">
+                      <span>🎁 Coupon (${escapeHtml(order.appliedCoupon.code)} • excl. Mutton)</span>
+                      <span>−${formatMoney(order.discount)}</span>
+                    </div>`
+                  : ''
+              }
             </div>
 
             ${isDineIn ? '' : renderOrderDeliveryBox(order)}
@@ -859,6 +867,13 @@
                         💳 Share Payment QR on WhatsApp
                       </button>`
                 }
+                ${
+                  !isDineIn && order.rewardCoupon && order.rewardCoupon.code
+                    ? `<button type="button" class="btn-secondary" style="padding:9px 12px;font-size:0.82rem;background:#fffbeb;border-color:#d4a02a;color:#92400e;font-weight:800;" data-send-scratch="${escapeHtml(order.id)}">
+                        🎁 Send Scratch Card (${escapeHtml(order.rewardCoupon.code)})
+                      </button>`
+                    : ''
+                }
               </div>
               <div style="display:flex;align-items:center;gap:8px;">
                 <label style="font-size:0.8rem;font-weight:700;color:var(--text-muted);white-space:nowrap;">Status:</label>
@@ -871,6 +886,23 @@
         `;
       })
       .join('');
+
+    container.querySelectorAll('[data-send-scratch]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const order = currentOrders.find((o) => o.id === btn.dataset.sendScratch);
+        if (!order || !order.rewardCoupon || !order.rewardCoupon.code) return;
+        const phone = normalizeWaPhone(order.customer.phone);
+        const baseUrl = currentSettings.publicMenuUrl || window.location.origin;
+        const scratchUrl = `${baseUrl.replace(/\/$/, '')}/scratch.html?code=${encodeURIComponent(order.rewardCoupon.code)}`;
+        const msg =
+          `🎁✨ *Thank you for ordering from ${currentSettings.restaurantName || 'THE MARWAR RASOI'}!*\n\n` +
+          `Dear ${order.customer.name},\n\n` +
+          `You've unlocked a *Royal Scratch Card Reward* for your next delivery order! 🎊\n\n` +
+          `👉 *Tap to Scratch & Reveal Your Coupon:*\n${scratchUrl}\n\n` +
+          `_(Valid on non-Mutton items • Min order ₹${order.rewardCoupon.minOrder || 499})_`;
+        window.open(`https://wa.me/${phone}?text=${encodeURIComponent(msg)}`, '_blank', 'noopener');
+      });
+    });
 
     container.querySelectorAll('[data-send-kitchen]').forEach((btn) => {
       btn.addEventListener('click', async () => {
@@ -2561,6 +2593,12 @@
     if (latEl) latEl.value = currentSettings.restaurantLat ?? 26.9056;
     const lngEl = document.getElementById('sRestaurantLng');
     if (lngEl) lngEl.value = currentSettings.restaurantLng ?? 75.7366;
+    const scEnEl = document.getElementById('sScratchEnabled');
+    if (scEnEl) scEnEl.value = currentSettings.scratchCouponsEnabled !== false ? 'true' : 'false';
+    const scMinEl = document.getElementById('sScratchMinOrder');
+    if (scMinEl) scMinEl.value = currentSettings.scratchMinOrder ?? 499;
+    const scExpEl = document.getElementById('sScratchExpiryDays');
+    if (scExpEl) scExpEl.value = currentSettings.scratchExpiryDays ?? 10;
     document.getElementById('sUpiId').value = currentSettings.upiId || '';
     pendingQrDataUrl = currentSettings.paymentQrDataUrl || '';
     updateQrPreviewUI();
@@ -2638,6 +2676,9 @@
         deliveryRadiusKm: Math.max(0, Number(document.getElementById('sDeliveryRadiusKm')?.value) || 0),
         restaurantLat: Number(document.getElementById('sRestaurantLat')?.value) || 26.9056,
         restaurantLng: Number(document.getElementById('sRestaurantLng')?.value) || 75.7366,
+        scratchCouponsEnabled: document.getElementById('sScratchEnabled')?.value !== 'false',
+        scratchMinOrder: Math.max(0, Number(document.getElementById('sScratchMinOrder')?.value) || 499),
+        scratchExpiryDays: Math.max(1, Number(document.getElementById('sScratchExpiryDays')?.value) || 10),
         upiId: document.getElementById('sUpiId').value.trim(),
         paymentQrDataUrl: pendingQrDataUrl
       };
