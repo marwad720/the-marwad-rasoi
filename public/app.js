@@ -751,14 +751,15 @@
       const qrBox = document.getElementById('autoPayQrBox');
       const qrHolder = document.getElementById('autoPayQrHolder');
       const upiTextEl = document.getElementById('autoPayUpiText');
-      const upiPayBtn = document.getElementById('directUpiPayBtn');
+      const copyUpiBtn = document.getElementById('copyCustUpiBtn');
       const dlBtn = document.getElementById('downloadCustPayQrBtn');
 
       const upiId = String(state.settings.upiId || '').trim();
       const payQrName = String(state.settings.paymentQrName || state.settings.restaurantName || 'THE MARWAR RASOI').trim();
       const payQrNote = String(state.settings.paymentQrNote || '').trim();
+      // Static UPI QR without pre-filled am=/tn= avoids NPCI "security reason" blocks on personal UPI IDs
       const upiUri = upiId
-        ? `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(payQrName)}&am=${encodeURIComponent(order.total)}&cu=INR&tn=${encodeURIComponent('Order ' + order.id)}`
+        ? `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(payQrName)}&cu=INR`
         : '';
 
       let savedQrDataUrl = '';
@@ -787,23 +788,36 @@
         }
       }
 
-      if (qrBox) qrBox.style.display = savedQrDataUrl ? 'block' : 'none';
+      if (qrBox) qrBox.style.display = savedQrDataUrl || upiId ? 'block' : 'none';
       if (upiTextEl) {
         const parts = [];
         if (payQrName) parts.push(`<strong>${escapeHtml(payQrName)}</strong>`);
-        if (upiId) parts.push(`UPI: ${escapeHtml(upiId)}`);
-        parts.push(`Exact Amount: ${formatMoney(order.total)}`);
+        if (upiId) parts.push(`UPI: <code>${escapeHtml(upiId)}</code>`);
+        parts.push(`Amount to Pay: <strong>${formatMoney(order.total)}</strong>`);
         upiTextEl.innerHTML =
           parts.join(' • ') +
           (payQrNote ? `<div style="font-size:0.76rem;color:var(--text-muted);font-weight:500;margin-top:4px;">${escapeHtml(payQrNote)}</div>` : '');
       }
-      if (upiPayBtn) {
-        if (upiUri) {
-          upiPayBtn.href = upiUri;
-          upiPayBtn.textContent = `⚡ Pay ${formatMoney(order.total)} via UPI App`;
-          upiPayBtn.style.display = 'inline-flex';
+      if (copyUpiBtn) {
+        if (upiId) {
+          copyUpiBtn.style.display = 'inline-flex';
+          copyUpiBtn.textContent = `📋 Copy UPI ID (${upiId})`;
+          copyUpiBtn.onclick = async () => {
+            try {
+              await navigator.clipboard.writeText(upiId);
+            } catch (_) {
+              const ta = document.createElement('textarea');
+              ta.value = upiId;
+              document.body.appendChild(ta);
+              ta.select();
+              document.execCommand('copy');
+              document.body.removeChild(ta);
+            }
+            copyUpiBtn.textContent = '✅ UPI ID Copied! Open GPay / PhonePe';
+            showToast(`UPI ID copied: ${upiId}`);
+          };
         } else {
-          upiPayBtn.style.display = 'none';
+          copyUpiBtn.style.display = 'none';
         }
       }
       if (dlBtn) {

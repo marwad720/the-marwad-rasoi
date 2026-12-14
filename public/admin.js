@@ -1707,7 +1707,7 @@
 
     const upiId = (currentSettings.upiId || '').trim();
     const upiUri = upiId
-      ? `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(currentSettings.restaurantName || 'Restaurant')}&am=${encodeURIComponent(order.total)}&cu=INR&tn=${encodeURIComponent('Order ' + order.id)}`
+      ? `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(currentSettings.paymentQrName || currentSettings.restaurantName || 'Restaurant')}&cu=INR`
       : '';
 
     if (currentSettings.paymentQrDataUrl) {
