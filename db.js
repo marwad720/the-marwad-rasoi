@@ -13,6 +13,8 @@ const DEFAULT_STORE = {
     currency: '₹',
     upiId: 'vijay.singh725@ybl',
     paymentQrDataUrl: '',
+    paymentQrName: 'THE MARWAR RASOI',
+    paymentQrNote: 'Scan with GPay / PhonePe / Paytm & share screenshot on WhatsApp',
     restaurantAddress: 'Maharana Pratap Road, near Rangoli Garden, Vaishali Nagar, Jaipur, Rajasthan',
     openHours: '11:00 AM – 11:30 PM',
     adminPin: '1234',

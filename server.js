@@ -159,6 +159,8 @@ const server = http.createServer(async (req, res) => {
         'currency',
         'upiId',
         'paymentQrDataUrl',
+        'paymentQrName',
+        'paymentQrNote',
         'restaurantAddress',
         'openHours',
         'deliveryFee',
