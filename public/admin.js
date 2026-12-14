@@ -2341,9 +2341,12 @@
       chipsWrap.innerHTML = allCats
         .map((c) => {
           const itemCount = currentMenu.filter((m) => m.category === c).length;
-          return `<button type="button" class="cat-pill" data-pick-cat="${escapeHtml(c)}" style="font-size:0.78rem;padding:5px 10px;">
-            ${escapeHtml(c)} <span style="opacity:0.7;">(${itemCount})</span>
-          </button>`;
+          return `<span style="display:inline-flex;align-items:center;gap:4px;background:#fff;border:1px solid var(--border);border-radius:999px;padding:3px 6px 3px 10px;font-size:0.78rem;">
+            <button type="button" data-pick-cat="${escapeHtml(c)}" style="background:none;border:none;padding:2px 0;font-weight:700;color:var(--text);cursor:pointer;">
+              ${escapeHtml(c)} <span style="opacity:0.65;">(${itemCount})</span>
+            </button>
+            <button type="button" data-del-cat="${escapeHtml(c)}" title="Delete category ${escapeHtml(c)}" style="background:#fee2e2;color:#b91c1c;border:none;border-radius:50%;width:20px;height:20px;line-height:18px;font-size:0.72rem;font-weight:900;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;">✕</button>
+          </span>`;
         })
         .join('');
       chipsWrap.querySelectorAll('[data-pick-cat]').forEach((btn) => {
@@ -2356,6 +2359,32 @@
             renderAdminMenu();
           }
           showToast(`Selected category: ${c}`);
+        });
+      });
+      chipsWrap.querySelectorAll('[data-del-cat]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const c = btn.dataset.delCat;
+          const itemCount = currentMenu.filter((m) => m.category === c).length;
+          const msg =
+            itemCount > 0
+              ? `Delete category "${c}" AND all ${itemCount} dish(es) inside it?`
+              : `Delete empty category "${c}"?`;
+          if (!confirm(msg)) return;
+          try {
+            if (itemCount > 0) {
+              await api(`/api/menu/category/${encodeURIComponent(c)}`, { method: 'DELETE' });
+              currentMenu = currentMenu.filter((m) => m.category !== c);
+            }
+            customMenuCategories = customMenuCategories.filter((x) => x !== c);
+            try { localStorage.setItem('qr_menu_custom_categories', JSON.stringify(customMenuCategories)); } catch (_) {}
+            const filterEl = document.getElementById('adminMenuCatFilter');
+            if (filterEl && filterEl.value === c) filterEl.value = 'All';
+            renderAdminMenu();
+            renderTables();
+            showToast(`Category "${c}" deleted!`);
+          } catch (err) {
+            alert(err.message);
+          }
         });
       });
     }
