@@ -21,6 +21,9 @@ const DEFAULT_STORE = {
     deliveryRadiusKm: 5,
     restaurantLat: 26.9056,
     restaurantLng: 75.7366,
+    scratchCouponsEnabled: true,
+    scratchMinOrder: 499,
+    scratchExpiryDays: 10,
     publicMenuUrl: '',
     isOnline: true
   },
@@ -1327,6 +1330,7 @@ const DEFAULT_STORE = {
   riders: [],
   expenses: [],
   tables: [],
+  coupons: [],
   orderCounter: 1001
 };
 
@@ -1380,6 +1384,7 @@ function readLocalStore() {
     if (!Array.isArray(data.riders)) data.riders = [];
     if (!Array.isArray(data.expenses)) data.expenses = [];
     if (!Array.isArray(data.tables)) data.tables = [];
+    if (!Array.isArray(data.coupons)) data.coupons = [];
     return data;
   } catch (_) {
     fs.writeFileSync(STORE_FILE, JSON.stringify(DEFAULT_STORE, null, 2), 'utf8');
@@ -1572,8 +1577,210 @@ async function deleteMenuCategory(categoryName) {
   return removed;
 }
 
+// ===== SCRATCH CARD COUPONS (OPTION A: EXCLUDES MUTTON ITEMS, MIN ₹499) =====
+function isMuttonItem(item, menuLookup) {
+  const name = String(item?.name || '').toLowerCase();
+  const cat = String(item?.category || (menuLookup && menuLookup.get(item?.id)?.category) || '').toLowerCase();
+  return name.includes('mutton') || cat.includes('mutton');
+}
+
+function pickWeightedScratchReward(minOrder) {
+  const r = Math.random() * 100;
+  if (r < 50) {
+    return {
+      type: 'flat',
+      value: 50,
+      maxDiscount: 50,
+      title: '₹50 OFF',
+      subtitle: `Flat ₹50 OFF on non-Mutton items (Min order ₹${minOrder})`
+    };
+  }
+  if (r < 80) {
+    return {
+      type: 'free_delivery',
+      value: 50,
+      maxDiscount: 50,
+      title: 'FREE DELIVERY',
+      subtitle: `FREE Home Delivery on your next order (Min ₹${minOrder}, excl. Mutton)`
+    };
+  }
+  if (r < 95) {
+    return {
+      type: 'percent',
+      value: 10,
+      maxDiscount: 100,
+      title: '10% OFF',
+      subtitle: `10% OFF up to ₹100 on non-Mutton items (Min order ₹${minOrder})`
+    };
+  }
+  return {
+    type: 'percent',
+    value: 20,
+    maxDiscount: 150,
+    title: 'JACKPOT 20% OFF!',
+    subtitle: `20% OFF up to ₹150 on non-Mutton items (Min order ₹${minOrder})`
+  };
+}
+
+async function createScratchCouponForOrder(order, settings) {
+  const minOrder = Math.max(0, Number(settings.scratchMinOrder ?? 499));
+  const expiryDays = Math.max(1, Number(settings.scratchExpiryDays ?? 10));
+  const reward = pickWeightedScratchReward(minOrder);
+  const now = new Date();
+  const expiresAt = new Date(now.getTime() + expiryDays * 24 * 60 * 60 * 1000).toISOString();
+  const code = `TMR-${Math.floor(1000 + Math.random() * 9000)}`;
+  const coupon = {
+    code,
+    orderId: order.id,
+    customerName: order.customer.name,
+    customerPhone: order.customer.phone,
+    phoneNormalized: order.customer.phoneNormalized,
+    rewardType: reward.type,
+    rewardValue: reward.value,
+    maxDiscount: reward.maxDiscount,
+    title: reward.title,
+    subtitle: reward.subtitle,
+    minOrder,
+    excludesMutton: true,
+    scratched: false,
+    scratchedAt: null,
+    used: false,
+    usedAt: null,
+    usedOrderId: null,
+    createdAt: now.toISOString(),
+    expiresAt
+  };
+  if (dbMode === 'mongodb') {
+    await mongoDb.collection('coupons').insertOne({ ...coupon });
+  } else {
+    const store = readLocalStore();
+    store.coupons.unshift(coupon);
+    if (store.coupons.length > 500) store.coupons = store.coupons.slice(0, 500);
+    writeLocalStore(store);
+  }
+  return coupon;
+}
+
+async function getCouponByCode(code) {
+  const norm = String(code || '').trim().toUpperCase();
+  if (!norm) return null;
+  if (dbMode === 'mongodb') {
+    const doc = await mongoDb.collection('coupons').findOne({ code: norm });
+    if (!doc) return null;
+    const { _id, ...rest } = doc;
+    return rest;
+  }
+  return readLocalStore().coupons.find((c) => c.code === norm) || null;
+}
+
+async function markCouponScratched(code) {
+  const norm = String(code || '').trim().toUpperCase();
+  const nowIso = new Date().toISOString();
+  if (dbMode === 'mongodb') {
+    const res = await mongoDb.collection('coupons').findOneAndUpdate(
+      { code: norm },
+      { $set: { scratched: true, scratchedAt: nowIso } },
+      { returnDocument: 'after' }
+    );
+    if (!res) return null;
+    const { _id, ...rest } = res;
+    return rest;
+  }
+  const store = readLocalStore();
+  const c = store.coupons.find((x) => x.code === norm);
+  if (!c) return null;
+  c.scratched = true;
+  if (!c.scratchedAt) c.scratchedAt = nowIso;
+  writeLocalStore(store);
+  return c;
+}
+
+async function evaluateCouponForCart({ code, items, deliveryFee = 0, customerPhone = '' }) {
+  const coupon = await getCouponByCode(code);
+  if (!coupon) return { valid: false, error: 'Invalid coupon code.' };
+  if (coupon.used) return { valid: false, error: 'This scratch coupon has already been used.' };
+  if (coupon.expiresAt && new Date(coupon.expiresAt).getTime() < Date.now()) {
+    return { valid: false, error: 'This scratch coupon has expired.' };
+  }
+  if (customerPhone) {
+    const reqPhone = normalizePhone(customerPhone);
+    if (coupon.phoneNormalized && reqPhone && coupon.phoneNormalized !== reqPhone) {
+      return { valid: false, error: 'This scratch coupon is linked to another mobile number.' };
+    }
+  }
+
+  const menuList = await getMenu();
+  const menuLookup = new Map(menuList.map((m) => [m.id, m]));
+
+  let eligibleSubtotal = 0;
+  let muttonSubtotal = 0;
+  let hasMutton = false;
+  for (const item of items || []) {
+    const lineTotal = Number(item.price || 0) * Number(item.qty || 0);
+    if (isMuttonItem(item, menuLookup)) {
+      hasMutton = true;
+      muttonSubtotal += lineTotal;
+    } else {
+      eligibleSubtotal += lineTotal;
+    }
+  }
+
+  const minOrder = Number(coupon.minOrder || 499);
+  if (eligibleSubtotal < minOrder) {
+    const diff = Math.ceil(minOrder - eligibleSubtotal);
+    const muttonNote = hasMutton ? ' (Mutton items are excluded from coupon offers)' : '';
+    return {
+      valid: false,
+      error: `Add ₹${diff} more in non-Mutton items to use this coupon. Minimum eligible order is ₹${minOrder}${muttonNote}.`
+    };
+  }
+
+  let discount = 0;
+  if (coupon.rewardType === 'flat') {
+    discount = Math.min(Number(coupon.rewardValue || 0), eligibleSubtotal);
+  } else if (coupon.rewardType === 'free_delivery') {
+    discount = Number(deliveryFee || 0);
+  } else if (coupon.rewardType === 'percent') {
+    const pct = Math.round((eligibleSubtotal * Number(coupon.rewardValue || 0)) / 100);
+    discount = Math.min(pct, Number(coupon.maxDiscount || pct), eligibleSubtotal);
+  }
+
+  return {
+    valid: true,
+    coupon,
+    discount,
+    eligibleSubtotal,
+    muttonSubtotal,
+    hasMutton,
+    note: hasMutton
+      ? `Applied on ₹${eligibleSubtotal} non-Mutton items (Mutton items excluded)`
+      : coupon.subtitle
+  };
+}
+
+async function redeemCoupon(code, orderId) {
+  const norm = String(code || '').trim().toUpperCase();
+  const nowIso = new Date().toISOString();
+  if (dbMode === 'mongodb') {
+    await mongoDb.collection('coupons').updateOne(
+      { code: norm },
+      { $set: { used: true, usedAt: nowIso, usedOrderId: orderId, scratched: true } }
+    );
+    return;
+  }
+  const store = readLocalStore();
+  const c = store.coupons.find((x) => x.code === norm);
+  if (c) {
+    c.used = true;
+    c.usedAt = nowIso;
+    c.usedOrderId = orderId;
+    c.scratched = true;
+    writeLocalStore(store);
+  }
+}
+
 // ===== ORDERS + CUSTOMER RECORDING =====
-async function createOrder({ items, customer, orderType = 'delivery', tableNo = '' }) {
+async function createOrder({ items, customer, orderType = 'delivery', tableNo = '', couponCode = '' }) {
   const settings = await getSettings();
   const isDineIn = orderType === 'dine_in' || Boolean(tableNo);
   const subtotal = items.reduce((sum, i) => sum + Number(i.price) * Number(i.qty), 0);
@@ -1582,7 +1789,29 @@ async function createOrder({ items, customer, orderType = 'delivery', tableNo = 
     : settings.freeDeliveryAbove > 0 && subtotal >= settings.freeDeliveryAbove
       ? 0
       : Number(settings.deliveryFee || 0);
-  const total = subtotal + deliveryFee;
+
+  let discount = 0;
+  let appliedCoupon = null;
+  if (!isDineIn && couponCode && String(couponCode).trim()) {
+    const evalRes = await evaluateCouponForCart({
+      code: couponCode,
+      items,
+      deliveryFee,
+      customerPhone: customer.phone
+    });
+    if (!evalRes.valid) {
+      throw new Error(evalRes.error || 'Invalid coupon');
+    }
+    discount = Number(evalRes.discount || 0);
+    appliedCoupon = {
+      code: evalRes.coupon.code,
+      title: evalRes.coupon.title,
+      discount,
+      excludesMutton: true
+    };
+  }
+
+  const total = Math.max(0, subtotal + deliveryFee - discount);
   const nowIso = new Date().toISOString();
   const dateKey = getISTDateKey(nowIso);
   const phoneNormalized = normalizePhone(customer.phone);
@@ -1617,6 +1846,8 @@ async function createOrder({ items, customer, orderType = 'delivery', tableNo = 
     })),
     subtotal,
     deliveryFee,
+    discount,
+    appliedCoupon,
     total,
     customer: {
       name: String(customer.name).trim(),
@@ -1686,6 +1917,31 @@ async function createOrder({ items, customer, orderType = 'delivery', tableNo = 
     }
     store.customers.sort((a, b) => (b.lastOrderAt || '').localeCompare(a.lastOrderAt || ''));
     writeLocalStore(store);
+  }
+
+  if (appliedCoupon && appliedCoupon.code) {
+    await redeemCoupon(appliedCoupon.code, order.id);
+  }
+
+  // Generate a Scratch Card Coupon for the customer's next delivery order (excl. Mutton, min ₹499)
+  if (!isDineIn && settings.scratchCouponsEnabled !== false) {
+    const rewardCoupon = await createScratchCouponForOrder(order, settings);
+    order.rewardCoupon = {
+      code: rewardCoupon.code,
+      title: rewardCoupon.title,
+      minOrder: rewardCoupon.minOrder,
+      expiresAt: rewardCoupon.expiresAt
+    };
+    if (dbMode === 'mongodb') {
+      await mongoDb.collection('orders').updateOne({ id: order.id }, { $set: { rewardCoupon: order.rewardCoupon } });
+    } else {
+      const store2 = readLocalStore();
+      const savedOrd = store2.orders.find((x) => x.id === order.id);
+      if (savedOrd) {
+        savedOrd.rewardCoupon = order.rewardCoupon;
+        writeLocalStore(store2);
+      }
+    }
   }
 
   return order;
@@ -2533,6 +2789,7 @@ async function resetAllRecords() {
       mongoDb.collection('expenses').deleteMany({}),
       mongoDb.collection('riders').deleteMany({}),
       mongoDb.collection('tables').deleteMany({}),
+      mongoDb.collection('coupons').deleteMany({}),
       mongoDb.collection('counters').updateOne(
         { _id: 'order_counter' },
         { $set: { seq: 1000 } },
@@ -2547,6 +2804,7 @@ async function resetAllRecords() {
   store.expenses = [];
   store.riders = [];
   store.tables = [];
+  store.coupons = [];
   store.orderCounter = 1001;
   writeLocalStore(store);
   return { cleared: true, mode: 'local_json' };
@@ -2588,5 +2846,8 @@ module.exports = {
   waiterUpdateTable,
   sendTableToKitchen,
   checkoutTable,
-  resetAllRecords
+  resetAllRecords,
+  getCouponByCode,
+  markCouponScratched,
+  evaluateCouponForCart
 };

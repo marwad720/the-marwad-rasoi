@@ -166,6 +166,9 @@ const server = http.createServer(async (req, res) => {
         'deliveryRadiusKm',
         'restaurantLat',
         'restaurantLng',
+        'scratchCouponsEnabled',
+        'scratchMinOrder',
+        'scratchExpiryDays',
         'publicMenuUrl',
         'isOnline'
       ];
@@ -175,6 +178,15 @@ const server = http.createServer(async (req, res) => {
       }
       if (patch.deliveryRadiusKm !== undefined) {
         patch.deliveryRadiusKm = Math.max(0, Number(patch.deliveryRadiusKm) || 0);
+      }
+      if (patch.scratchMinOrder !== undefined) {
+        patch.scratchMinOrder = Math.max(0, Number(patch.scratchMinOrder) || 0);
+      }
+      if (patch.scratchExpiryDays !== undefined) {
+        patch.scratchExpiryDays = Math.max(1, Number(patch.scratchExpiryDays) || 10);
+      }
+      if (patch.scratchCouponsEnabled !== undefined) {
+        patch.scratchCouponsEnabled = Boolean(patch.scratchCouponsEnabled);
       }
       if (patch.restaurantLat !== undefined && patch.restaurantLat !== '') {
         patch.restaurantLat = Number(patch.restaurantLat);
@@ -291,8 +303,60 @@ const server = http.createServer(async (req, res) => {
           });
         }
       }
-      const order = await db.createOrder({ items: body.items, customer: body.customer });
+      let order;
+      try {
+        order = await db.createOrder({
+          items: body.items,
+          customer: body.customer,
+          couponCode: body.couponCode || ''
+        });
+      } catch (err) {
+        return sendJson(res, 400, { error: err.message || 'Could not place order' });
+      }
       return sendJson(res, 201, { order });
+    }
+
+    // Public: Validate Scratch Card Coupon against cart (excludes Mutton items, min ₹499)
+    if (pathname === '/api/coupons/validate' && method === 'POST') {
+      const body = await parseBody(req);
+      const settings = await db.getSettings();
+      const items = Array.isArray(body.items) ? body.items : [];
+      const subtotal = items.reduce((s, i) => s + Number(i.price || 0) * Number(i.qty || 0), 0);
+      const deliveryFee =
+        settings.freeDeliveryAbove > 0 && subtotal >= settings.freeDeliveryAbove
+          ? 0
+          : Number(settings.deliveryFee || 0);
+      const result = await db.evaluateCouponForCart({
+        code: body.code,
+        items,
+        deliveryFee,
+        customerPhone: body.customerPhone || ''
+      });
+      if (!result.valid) return sendJson(res, 400, { error: result.error });
+      return sendJson(res, 200, result);
+    }
+
+    // Public: Fetch Scratch Card Coupon details
+    const couponGetMatch = pathname.match(/^\/api\/coupons\/([^/]+)$/);
+    if (couponGetMatch && method === 'GET') {
+      const code = decodeURIComponent(couponGetMatch[1]);
+      const coupon = await db.getCouponByCode(code);
+      if (!coupon) return sendJson(res, 404, { error: 'Scratch card not found' });
+      const settings = await db.getSettings();
+      return sendJson(res, 200, {
+        coupon,
+        restaurantName: settings.restaurantName || 'THE MARWAD RASOI',
+        openHours: settings.openHours || ''
+      });
+    }
+
+    // Public: Mark Scratch Card as scratched
+    const couponScratchMatch = pathname.match(/^\/api\/coupons\/([^/]+)\/scratch$/);
+    if (couponScratchMatch && method === 'POST') {
+      const code = decodeURIComponent(couponScratchMatch[1]);
+      const coupon = await db.markCouponScratched(code);
+      if (!coupon) return sendJson(res, 404, { error: 'Scratch card not found' });
+      return sendJson(res, 200, { coupon });
     }
 
     // Admin: Get all orders
