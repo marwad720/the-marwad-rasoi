@@ -2309,6 +2309,80 @@
     }
   });
 
+  let customMenuCategories = [];
+  try {
+    const savedCats = JSON.parse(localStorage.getItem('qr_menu_custom_categories') || '[]');
+    if (Array.isArray(savedCats)) customMenuCategories = savedCats;
+  } catch (_) {}
+
+  function getAllMenuCategories() {
+    const set = new Set();
+    currentMenu.forEach((m) => {
+      if (m.category && String(m.category).trim()) set.add(String(m.category).trim());
+    });
+    customMenuCategories.forEach((c) => {
+      if (c && String(c).trim()) set.add(String(c).trim());
+    });
+    if (set.size === 0) set.add('Main Course');
+    return Array.from(set);
+  }
+
+  function syncMenuCategoryControls(preferSelect) {
+    const allCats = getAllMenuCategories();
+    const addCatSel = document.getElementById('mCategory');
+    if (addCatSel) {
+      const keep = preferSelect || addCatSel.value || allCats[0];
+      addCatSel.innerHTML = allCats
+        .map((c) => `<option value="${escapeHtml(c)}" ${c === keep ? 'selected' : ''}>${escapeHtml(c)}</option>`)
+        .join('');
+    }
+    const chipsWrap = document.getElementById('menuCategoriesChips');
+    if (chipsWrap) {
+      chipsWrap.innerHTML = allCats
+        .map((c) => {
+          const itemCount = currentMenu.filter((m) => m.category === c).length;
+          return `<button type="button" class="cat-pill" data-pick-cat="${escapeHtml(c)}" style="font-size:0.78rem;padding:5px 10px;">
+            ${escapeHtml(c)} <span style="opacity:0.7;">(${itemCount})</span>
+          </button>`;
+        })
+        .join('');
+      chipsWrap.querySelectorAll('[data-pick-cat]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const c = btn.dataset.pickCat;
+          if (addCatSel) addCatSel.value = c;
+          const filterEl = document.getElementById('adminMenuCatFilter');
+          if (filterEl) {
+            filterEl.value = c;
+            renderAdminMenu();
+          }
+          showToast(`Selected category: ${c}`);
+        });
+      });
+    }
+  }
+
+  document.getElementById('addCategoryBtn')?.addEventListener('click', () => {
+    const inp = document.getElementById('newCategoryName');
+    const val = (inp?.value || '').trim();
+    if (!val) {
+      alert('Please enter a category name.');
+      return;
+    }
+    const existing = getAllMenuCategories().find((c) => c.toLowerCase() === val.toLowerCase());
+    if (existing) {
+      syncMenuCategoryControls(existing);
+      inp.value = '';
+      showToast(`Category "${existing}" already exists — selected!`);
+      return;
+    }
+    customMenuCategories.push(val);
+    try { localStorage.setItem('qr_menu_custom_categories', JSON.stringify(customMenuCategories)); } catch (_) {}
+    inp.value = '';
+    renderAdminMenu();
+    syncMenuCategoryControls(val);
+    showToast(`Category "${val}" added! Now add dishes under it.`);
+  });
+
   document.getElementById('adminMenuSearch')?.addEventListener('input', renderAdminMenu);
   document.getElementById('adminMenuCatFilter')?.addEventListener('change', renderAdminMenu);
 
@@ -2318,9 +2392,12 @@
     const catFilterEl = document.getElementById('adminMenuCatFilter');
     if (countEl) countEl.textContent = currentMenu.length;
 
+    const allCats = getAllMenuCategories();
+    syncMenuCategoryControls();
+
     if (catFilterEl) {
       const prevVal = catFilterEl.value || 'All';
-      const cats = ['All', ...new Set(currentMenu.map((m) => m.category))];
+      const cats = ['All', ...allCats];
       catFilterEl.innerHTML = cats
         .map((c) => `<option value="${escapeHtml(c)}" ${c === prevVal ? 'selected' : ''}>${escapeHtml(c === 'All' ? 'All Categories' : c)}</option>`)
         .join('');

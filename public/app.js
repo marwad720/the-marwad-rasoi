@@ -150,10 +150,21 @@
       }
     }
 
+    const controlsBar = document.querySelector('.controls-bar');
+    if (controlsBar) {
+      controlsBar.style.display = isOnline ? '' : 'none';
+    }
+    if (el.menuContainer) {
+      el.menuContainer.style.display = isOnline ? '' : 'none';
+      if (!isOnline) el.menuContainer.innerHTML = '';
+    }
+
     if (offlineBanner) {
       offlineBanner.style.display = isOnline ? 'none' : 'block';
-      if (offlineText && state.settings.openHours) {
-        offlineText.textContent = `We are not accepting online orders right now. Operating Hours: ${state.settings.openHours}. You can still browse our menu!`;
+      if (offlineText) {
+        offlineText.textContent = state.settings.openHours
+          ? `We are currently closed and not accepting orders right now. Operating Hours: ${state.settings.openHours}. Please check back soon!`
+          : `We are currently closed and not accepting orders right now. Please check back soon!`;
       }
     }
   }
@@ -180,6 +191,12 @@
   }
 
   function renderMenu() {
+    if (state.settings.isOnline === false) {
+      el.menuContainer.style.display = 'none';
+      el.menuContainer.innerHTML = '';
+      return;
+    }
+    el.menuContainer.style.display = '';
     const q = state.searchQuery.trim().toLowerCase();
     const filtered = state.menu.filter((item) => {
       if (state.activeCategory !== 'All' && item.category !== state.activeCategory) return false;

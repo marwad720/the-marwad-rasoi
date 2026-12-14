@@ -405,6 +405,18 @@
       <!-- TAB 3: MENU MANAGER -->
       <section id="tab-menu" class="tab-panel" style="display:none;">
         <div class="card">
+          <h2 style="font-size:1.1rem;margin-bottom:8px;">📂 Add / Manage Menu Categories</h2>
+          <p style="font-size:0.82rem;color:var(--text-muted);margin-bottom:10px;">
+            Create a new category (e.g. Desserts, Mocktails, Special Thali) — it will appear immediately in the Add Dish dropdown below.
+          </p>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+            <input type="text" id="newCategoryName" placeholder="Enter new category name..." style="flex:1;min-width:190px;padding:9px 12px;" />
+            <button type="button" id="addCategoryBtn" class="btn-primary">➕ Add Category</button>
+          </div>
+          <div id="menuCategoriesChips" style="display:flex;gap:6px;flex-wrap:wrap;"></div>
+        </div>
+
+        <div class="card">
           <h2 style="font-size:1.1rem;margin-bottom:12px;">➕ Add New Dish</h2>
           <form id="addMenuForm">
             <div class="grid-2">
@@ -414,7 +426,7 @@
               </div>
               <div class="form-group">
                 <label>Category *</label>
-                <input type="text" id="mCategory" required placeholder="e.g. Starters, Main Course, Drinks" value="Main Course" />
+                <select id="mCategory" required></select>
               </div>
               <div class="form-group">
                 <label>Price *</label>
