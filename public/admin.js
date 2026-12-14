@@ -534,6 +534,7 @@
     }
 
     if (tabName === 'qr') renderMenuQr();
+    if (tabName === 'broadcast') renderBroadcastStudio();
     if (tabName === 'tables') {
       selectedTableNo = '';
       renderTables();
@@ -2677,6 +2678,361 @@
     }
   });
 
+  // ===== FESTIVAL OFFERS & WHATSAPP BROADCAST STUDIO =====
+  const BROADCAST_TEMPLATES = [
+    {
+      id: 'christmas',
+      label: '🎄 Christmas Feast',
+      desc: 'Festive Red & Gold',
+      bg1: '#450a0a',
+      bg2: '#7f1d1d',
+      accent: '#fbbf24',
+      emoji: '🎄✨🎅',
+      title: 'MERRY CHRISTMAS FEAST',
+      badge: 'FLAT 20% OFF + FREE DELIVERY',
+      sub: 'Celebrate Christmas with Royal Veg & Non-Veg Flavors • Valid 24–26 Dec',
+      buildMsg: (rest, menuUrl, hours, addr) =>
+        `🎄✨ *MERRY CHRISTMAS from ${rest}!* ✨🎅\n\nDear {name},\n\nMake this Christmas delicious with your loved ones! Enjoy our authentic Veg & Non-Veg Royal Marwar dishes delivered hot to your doorstep or dine in with family.\n\n🎁 *CHRISTMAS SPECIAL OFFER:*\n🔥 *FLAT 20% OFF* on orders above ₹499\n🛵 *FREE Home Delivery* on Festive Combos!\n\n📱 *Order Online in 10 Seconds:*\n${menuUrl}\n\n🕒 Open: ${hours}\n📍 ${addr}\n\nWishing you joy, peace & great food! 🍽️🎄`
+    },
+    {
+      id: 'newyear',
+      label: '🎆 New Year Party',
+      desc: 'Midnight Navy & Gold',
+      bg1: '#0f172a',
+      bg2: '#1e1b4b',
+      accent: '#f59e0b',
+      emoji: '🎆🥂🎉',
+      title: 'HAPPY NEW YEAR 2027',
+      badge: 'NEW YEAR PARTY COMBO • 15% OFF',
+      sub: 'Pre-Book House Party Packs & Family Dinners • 31 Dec & 1 Jan',
+      buildMsg: (rest, menuUrl, hours, addr) =>
+        `🎆🥂 *HAPPY NEW YEAR 2027 from ${rest}!* 🎉✨\n\nDear {name},\n\nThank you for making our year special! Celebrate New Year's Eve & New Year's Day with sizzling Starters, Paneer Specials, Dal Baati, Biryani & Royal Non-Veg Curries.\n\n🎊 *NEW YEAR SPECIAL PLANS:*\n🔥 *15% OFF* on all Party & Family Orders\n🍲 Special Bulk Party Packs available on pre-booking!\n\n📱 *Browse Menu & Order Now:*\n${menuUrl}\n\n🕒 Open: ${hours}\n📍 ${addr}\n\nCheers to a flavorful New Year! 🥂🍽️`
+    },
+    {
+      id: 'discount',
+      label: '🔥 Flat Discount',
+      desc: 'Royal Charcoal & Gold',
+      bg1: '#1a120b',
+      bg2: '#3a2314',
+      accent: '#f5b041',
+      emoji: '🔥🍽️👑',
+      title: 'ROYAL WEEKEND OFFER',
+      badge: 'FLAT 15% OFF TODAY',
+      sub: 'Freshly Prepared Veg & Non-Veg • Order Direct & Save Extra!',
+      buildMsg: (rest, menuUrl, hours, addr) =>
+        `🔥👑 *SPECIAL OFFER at ${rest}!* 🍽️\n\nDear {name},\n\nSkip the cooking tonight and treat yourself to royal flavors straight from our kitchen!\n\n💥 *EXCLUSIVE DIRECT ORDER OFFER:*\n✅ *FLAT 15% OFF* on your order today\n✅ Freshly cooked & delivered piping hot\n\n📱 *Tap to View Menu & Order:*\n${menuUrl}\n\n🕒 Open: ${hours}\n📍 ${addr}\n\nOrder now before the rush! 🛵✨`
+    },
+    {
+      id: 'festive',
+      label: '🪔 Festive Special',
+      desc: 'Regal Maroon & Saffron',
+      bg1: '#4a1208',
+      bg2: '#7c2d12',
+      accent: '#fcd34d',
+      emoji: '🪔👑✨',
+      title: 'ROYAL FESTIVE FEAST',
+      badge: 'FAMILY COMBO SPECIAL',
+      sub: 'Celebrate Together with Authentic Marwar Taste • Dine-In & Delivery',
+      buildMsg: (rest, menuUrl, hours, addr) =>
+        `🪔✨ *FESTIVE GREETINGS from ${rest}!* 👑\n\nDear {name},\n\nCelebrate this festive season with rich, authentic flavors crafted with love. Bring your family for Dine-In or order our Royal Family Feast at home!\n\n🎁 *FESTIVE SPECIAL:*\n🍽️ Special Family Combos & Sweet Treats\n🛵 Fast Doorstep Delivery\n\n📱 *View Full Digital Menu:*\n${menuUrl}\n\n🕒 Open: ${hours}\n📍 ${addr}\n\nWarm festive wishes to you & your family! 🙏✨`
+    },
+    {
+      id: 'dinner',
+      label: '🛵 Hot Delivery',
+      desc: 'Emerald & Espresso',
+      bg1: '#064e3b',
+      bg2: '#1a120b',
+      accent: '#4ade80',
+      emoji: '🍛🔥🛵',
+      title: 'CRAVING SOMETHING HOT?',
+      badge: 'SUPERFAST HOME DELIVERY',
+      sub: '108+ Dishes Ready to Cook Fresh • Order Direct on WhatsApp',
+      buildMsg: (rest, menuUrl, hours, addr) =>
+        `🍛🔥 *Dinner Time at ${rest}!* 🛵\n\nHi {name},\n\nCraving hot Shahi Paneer, Dal Tadka, Crispy Starters, Butter Chicken or fresh Tawa Rotis tonight?\n\nOrder directly from our digital menu in just 10 seconds — freshly cooked and delivered right to your door!\n\n📱 *Order Now:*\n${menuUrl}\n\n🕒 Open till: ${hours}\n📍 ${addr}`
+    },
+    {
+      id: 'party',
+      label: '🎉 Party / Bulk',
+      desc: 'Imperial Plum & Gold',
+      bg1: '#3b0764',
+      bg2: '#1e1b4b',
+      accent: '#fbbf24',
+      emoji: '🎉🎂🍽️',
+      title: 'PARTY & BULK ORDERS',
+      badge: 'SPECIAL GROUP DISCOUNT',
+      sub: 'Birthdays • Anniversaries • Office Parties • Family Gatherings',
+      buildMsg: (rest, menuUrl, hours, addr) =>
+        `🎉🎂 *Planning a Party or Family Dinner?* 🍽️\n\nDear {name},\n\nLet *${rest}* handle the food for your Birthday, Anniversary, Kitty Party, or Office Get-together!\n\n✨ *WHAT WE OFFER:*\n✅ Custom Veg & Non-Veg Party Menus\n✅ Special Bulk Order Discounts\n✅ Cozy Dine-In Tables & On-Time Bulk Delivery\n\n📱 *Explore Our Menu:*\n${menuUrl}\n\nReply here to book your table or party order! 📞\n📍 ${addr}`
+    }
+  ];
+
+  let activeBroadcastTplId = 'christmas';
+  let broadcastSentSet = new Set();
+  let extraBroadcastContacts = [];
+  let broadcastStudioInitialized = false;
+
+  function drawOfferPoster() {
+    const canvas = document.getElementById('offerPosterCanvas');
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    const W = canvas.width;
+    const H = canvas.height;
+    const tpl = BROADCAST_TEMPLATES.find((t) => t.id === activeBroadcastTplId) || BROADCAST_TEMPLATES[0];
+    const restName = (currentSettings.restaurantName || 'THE MARWAR RASOI').toUpperCase();
+    const title = (document.getElementById('bcPosterTitle')?.value || tpl.title).trim();
+    const badge = (document.getElementById('bcPosterBadge')?.value || tpl.badge).trim();
+    const sub = (document.getElementById('bcPosterSub')?.value || tpl.sub).trim();
+    const hours = currentSettings.openHours || '11:00 AM – 11:30 PM';
+    const phone = currentSettings.whatsappNumber || '919782221797';
+    const addr = currentSettings.restaurantAddress || 'Vaishali Nagar, Jaipur';
+
+    // Background gradient
+    const grad = ctx.createLinearGradient(0, 0, W, H);
+    grad.addColorStop(0, tpl.bg1);
+    grad.addColorStop(1, tpl.bg2);
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, W, H);
+
+    // Decorative corner sparkles / radial glow
+    const glow = ctx.createRadialGradient(W / 2, 260, 20, W / 2, 260, 340);
+    glow.addColorStop(0, 'rgba(251, 191, 36, 0.22)');
+    glow.addColorStop(1, 'rgba(251, 191, 36, 0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, W, H);
+
+    // Double royal gold frame
+    ctx.strokeStyle = tpl.accent;
+    ctx.lineWidth = 6;
+    ctx.strokeRect(24, 24, W - 48, H - 48);
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(36, 36, W - 72, H - 72);
+
+    // Top brand pill
+    ctx.fillStyle = 'rgba(255,255,255,0.12)';
+    ctx.fillRect(150, 62, W - 300, 44);
+    ctx.strokeStyle = tpl.accent;
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(150, 62, W - 300, 44);
+    ctx.fillStyle = '#fde68a';
+    ctx.font = 'bold 20px Georgia, serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(`👑 ${restName}`, W / 2, 91);
+
+    // Festival Emojis
+    ctx.font = '56px sans-serif';
+    ctx.fillText(tpl.emoji, W / 2, 190);
+
+    // Main Headline (wrapped cleanly)
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 52px Georgia, serif';
+    const wrapText = (text, maxW, startY, lineH, maxLines = 3) => {
+      const words = text.split(/\s+/);
+      let line = '';
+      let y = startY;
+      let count = 0;
+      for (let i = 0; i < words.length; i++) {
+        const test = line ? `${line} ${words[i]}` : words[i];
+        if (ctx.measureText(test).width > maxW && line) {
+          ctx.fillText(line, W / 2, y);
+          line = words[i];
+          y += lineH;
+          count++;
+          if (count >= maxLines - 1) break;
+        } else {
+          line = test;
+        }
+      }
+      if (line) ctx.fillText(line, W / 2, y);
+      return y + lineH;
+    };
+    const afterTitleY = wrapText(title, W - 120, 275, 62, 3);
+
+    // Gold Offer Highlight Ribbon
+    const ribbonY = Math.max(afterTitleY + 14, 415);
+    ctx.fillStyle = tpl.accent;
+    ctx.fillRect(72, ribbonY, W - 144, 74);
+    ctx.fillStyle = '#1a120b';
+    ctx.font = '900 28px sans-serif';
+    ctx.fillText(badge.slice(0, 36), W / 2, ribbonY + 47);
+
+    // Sub-details
+    ctx.fillStyle = '#f5e6cc';
+    ctx.font = '500 23px sans-serif';
+    wrapText(sub, W - 140, ribbonY + 128, 34, 3);
+
+    // Divider line
+    ctx.strokeStyle = 'rgba(251, 191, 36, 0.45)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(110, 705);
+    ctx.lineTo(W - 110, 705);
+    ctx.stroke();
+
+    // Footer CTA & Info
+    ctx.fillStyle = '#fde68a';
+    ctx.font = 'bold 22px sans-serif';
+    ctx.fillText('📱 ORDER ONLINE • SCAN OR TAP MENU LINK', W / 2, 745);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 21px sans-serif';
+    ctx.fillText(`WhatsApp Orders: +${phone.replace(/^\+/, '')}`, W / 2, 784);
+    ctx.fillStyle = '#d6c7b2';
+    ctx.font = '18px sans-serif';
+    ctx.fillText(`🕒 ${hours}`, W / 2, 818);
+    ctx.font = '16px sans-serif';
+    ctx.fillText(addr.slice(0, 62), W / 2, 848);
+  }
+
+  function applyBroadcastTemplate(tplId) {
+    activeBroadcastTplId = tplId;
+    const tpl = BROADCAST_TEMPLATES.find((t) => t.id === tplId) || BROADCAST_TEMPLATES[0];
+    const rest = currentSettings.restaurantName || 'THE MARWAR RASOI';
+    const menuUrl = currentSettings.publicMenuUrl || window.location.origin;
+    const hours = currentSettings.openHours || '11:00 AM – 11:30 PM';
+    const addr = currentSettings.restaurantAddress || 'Vaishali Nagar, Jaipur';
+
+    const tEl = document.getElementById('bcPosterTitle');
+    const bEl = document.getElementById('bcPosterBadge');
+    const sEl = document.getElementById('bcPosterSub');
+    const mEl = document.getElementById('bcMessageText');
+    if (tEl) tEl.value = tpl.title;
+    if (bEl) bEl.value = tpl.badge;
+    if (sEl) sEl.value = tpl.sub;
+    if (mEl) mEl.value = tpl.buildMsg(rest, menuUrl, hours, addr);
+
+    renderBroadcastTemplateGrid();
+    drawOfferPoster();
+  }
+
+  function renderBroadcastTemplateGrid() {
+    const grid = document.getElementById('broadcastTemplateGrid');
+    if (!grid) return;
+    grid.innerHTML = BROADCAST_TEMPLATES.map((t) => {
+      const isAct = t.id === activeBroadcastTplId;
+      return `
+        <button type="button" data-bc-tpl="${t.id}" style="text-align:left;padding:10px 12px;border-radius:12px;cursor:pointer;background:linear-gradient(135deg,${t.bg1},${t.bg2});color:#fff;border:2.5px solid ${isAct ? t.accent : 'transparent'};box-shadow:${isAct ? '0 4px 14px rgba(212,160,42,0.45)' : '0 2px 6px rgba(0,0,0,0.12)'};">
+          <div style="font-weight:800;font-size:0.88rem;">${t.label}</div>
+          <div style="font-size:0.72rem;color:#fde68a;margin-top:2px;">${t.desc}</div>
+        </button>`;
+    }).join('');
+    grid.querySelectorAll('[data-bc-tpl]').forEach((btn) => {
+      btn.addEventListener('click', () => applyBroadcastTemplate(btn.dataset.bcTpl));
+    });
+  }
+
+  function getBroadcastRecipients() {
+    const map = new Map();
+    (currentCustomers || []).forEach((c) => {
+      const p = normalizeWaPhone(c.phone);
+      if (p) map.set(p, { name: c.name || 'Valued Customer', phone: p, rawPhone: c.phone, ordersCount: c.ordersCount || 0 });
+    });
+    extraBroadcastContacts.forEach((c) => {
+      const p = normalizeWaPhone(c.phone);
+      if (p && !map.has(p)) map.set(p, { name: c.name || 'Valued Customer', phone: p, rawPhone: c.phone, ordersCount: 0, isExtra: true });
+    });
+    return Array.from(map.values());
+  }
+
+  function renderBroadcastCustomerQueue() {
+    const list = document.getElementById('broadcastCustomersList');
+    const prog = document.getElementById('broadcastProgressText');
+    if (!list) return;
+    const recipients = getBroadcastRecipients();
+    const sentCount = recipients.filter((r) => broadcastSentSet.has(r.phone)).length;
+    if (prog) {
+      prog.textContent = `Total Recipients: ${recipients.length} • Sent: ${sentCount} / ${recipients.length}`;
+    }
+
+    if (recipients.length === 0) {
+      list.innerHTML = `<div style="text-align:center;padding:24px 12px;color:var(--text-muted);font-size:0.86rem;">
+        No customers in database yet. As customers order, they will automatically appear here — or add mobile numbers in the box above to send right now!
+      </div>`;
+      return;
+    }
+
+    list.innerHTML = recipients
+      .map((r) => {
+        const isSent = broadcastSentSet.has(r.phone);
+        return `
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--border);flex-wrap:wrap;">
+            <div>
+              <div style="font-weight:700;font-size:0.9rem;">
+                ${isSent ? '✅ ' : '👤 '}${escapeHtml(r.name)}
+                ${r.ordersCount > 0 ? `<span style="font-size:0.74rem;color:var(--text-muted);font-weight:500;">(${r.ordersCount} order${r.ordersCount > 1 ? 's' : ''})</span>` : ''}
+              </div>
+              <div style="font-size:0.8rem;color:var(--text-muted);">📞 +${escapeHtml(r.phone)}</div>
+            </div>
+            <button type="button" data-bc-send="${escapeHtml(r.phone)}" data-bc-name="${escapeHtml(r.name)}" class="${isSent ? 'btn-secondary' : 'btn-whatsapp'}" style="padding:7px 12px;font-size:0.82rem;width:auto;">
+              ${isSent ? '✅ Sent (Send Again)' : '💬 Send on WhatsApp'}
+            </button>
+          </div>`;
+      })
+      .join('');
+
+    list.querySelectorAll('[data-bc-send]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const phone = btn.dataset.bcSend;
+        const name = btn.dataset.bcName || 'Valued Customer';
+        const rawMsg = document.getElementById('bcMessageText')?.value || '';
+        const personalized = rawMsg.replace(/\{name\}/gi, name);
+        window.open(`https://wa.me/${phone}?text=${encodeURIComponent(personalized)}`, '_blank', 'noopener');
+        broadcastSentSet.add(phone);
+        renderBroadcastCustomerQueue();
+      });
+    });
+  }
+
+  function renderBroadcastStudio() {
+    if (!broadcastStudioInitialized) {
+      broadcastStudioInitialized = true;
+      ['bcPosterTitle', 'bcPosterBadge', 'bcPosterSub'].forEach((id) => {
+        document.getElementById(id)?.addEventListener('input', drawOfferPoster);
+      });
+      document.getElementById('downloadOfferPosterBtn')?.addEventListener('click', () => {
+        const canvas = document.getElementById('offerPosterCanvas');
+        if (!canvas) return;
+        const link = document.createElement('a');
+        link.download = `THE-MARWAR-RASOI-${activeBroadcastTplId}-offer.png`;
+        link.href = canvas.toDataURL('image/png');
+        link.click();
+        showToast('Offer Poster downloaded! Attach it on WhatsApp.');
+      });
+      document.getElementById('copyBroadcastMsgBtn')?.addEventListener('click', () => {
+        const rawMsg = (document.getElementById('bcMessageText')?.value || '').replace(/\{name\}/gi, 'Valued Guest');
+        copyTextToClipboard(rawMsg, 'Offer message copied! Paste in WhatsApp Broadcast or Status.');
+      });
+      document.getElementById('shareBroadcastWaBtn')?.addEventListener('click', () => {
+        const rawMsg = (document.getElementById('bcMessageText')?.value || '').replace(/\{name\}/gi, 'Valued Guest');
+        window.open(`https://wa.me/?text=${encodeURIComponent(rawMsg)}`, '_blank', 'noopener');
+      });
+      document.getElementById('addExtraBcNumsBtn')?.addEventListener('click', () => {
+        const inp = document.getElementById('bcExtraNumbers');
+        const parts = (inp?.value || '').split(/[\n,;]+/).map((s) => s.trim()).filter(Boolean);
+        let added = 0;
+        parts.forEach((p) => {
+          const norm = normalizeWaPhone(p);
+          if (norm.length >= 10) {
+            extraBroadcastContacts.push({ name: 'Valued Customer', phone: norm });
+            added++;
+          }
+        });
+        if (inp) inp.value = '';
+        renderBroadcastCustomerQueue();
+        if (added > 0) showToast(`Added ${added} number(s) to send list!`);
+        else alert('Please enter valid 10-digit mobile number(s).');
+      });
+      document.getElementById('resetBroadcastSentBtn')?.addEventListener('click', () => {
+        broadcastSentSet.clear();
+        renderBroadcastCustomerQueue();
+        showToast('Sent ticks reset');
+      });
+      applyBroadcastTemplate(activeBroadcastTplId);
+    } else {
+      drawOfferPoster();
+    }
+    renderBroadcastCustomerQueue();
+  }
+
+  // ===== AUTO-UNLOCK =====
   // Auto-unlock persistently once unlocked in the morning (survives backgrounding/restarts).
   // Only clears PIN if the server explicitly rejects with 401 (Invalid PIN); retries on temporary network/server wake-up.
   function autoUnlockSavedPin() {

@@ -106,8 +106,14 @@
 
           <button type="button" class="card" data-report-nav="customers" style="text-align:left;margin-bottom:0;cursor:pointer;border:1.5px solid var(--border);">
             <div style="font-size:1.8rem;margin-bottom:6px;">👥</div>
-            <div style="font-weight:800;font-size:0.98rem;color:var(--text);">Customer Details (<span id="customerCountBadge">0</span>)</div>
+            <div style="font-weight:800;font-size:0.98rem;color:var(--text);">Customer Database (<span id="customerCountBadge">0</span>)</div>
             <div style="font-size:0.78rem;color:var(--text-muted);margin-top:3px;">Name, mobile, address &amp; GPS</div>
+          </button>
+
+          <button type="button" class="card" data-report-nav="broadcast" style="text-align:left;margin-bottom:0;cursor:pointer;border:1.5px solid var(--gold);background:var(--gold-soft);">
+            <div style="font-size:1.8rem;margin-bottom:6px;">📢</div>
+            <div style="font-weight:800;font-size:0.98rem;color:var(--text);">Offers &amp; WhatsApp Broadcast</div>
+            <div style="font-size:0.78rem;color:#8a5a14;margin-top:3px;">Christmas, New Year posters &amp; send to all</div>
           </button>
 
           <button type="button" class="card" data-report-nav="riders" style="text-align:left;margin-bottom:0;cursor:pointer;border:1.5px solid var(--border);">
@@ -345,6 +351,82 @@
           <input type="search" id="customerSearchInput" placeholder="Search customer by name, mobile number, or address..." />
         </div>
         <div id="customersList"></div>
+      </section>
+
+      <!-- TAB: OFFERS & WHATSAPP BROADCAST STUDIO -->
+      <section id="tab-broadcast" class="tab-panel" style="display:none;">
+        <div class="card">
+          <h2 style="font-family:'Playfair Display',Georgia,serif;font-size:1.22rem;margin-bottom:6px;">📢 Festival Offers &amp; WhatsApp Broadcast Studio</h2>
+          <p style="font-size:0.84rem;color:var(--text-muted);margin-bottom:14px;">
+            Pick an attractive template (Christmas, New Year, Discounts, Party Offers), customize the offer text, download the matching promotional poster, and send personalized WhatsApp messages to all your customers!
+          </p>
+
+          <!-- Template Picker Grid -->
+          <div style="font-size:0.8rem;font-weight:800;color:var(--text-muted);text-transform:uppercase;margin-bottom:8px;">1. Choose an Attractive Template</div>
+          <div id="broadcastTemplateGrid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:9px;margin-bottom:16px;"></div>
+
+          <div class="grid-2" style="align-items:start;">
+            <!-- Left: Poster Customization & Live Visual Preview -->
+            <div>
+              <div style="font-size:0.8rem;font-weight:800;color:var(--text-muted);text-transform:uppercase;margin-bottom:8px;">2. Customize Poster &amp; Offer</div>
+              <div class="form-group">
+                <label>Poster Headline</label>
+                <input type="text" id="bcPosterTitle" placeholder="e.g. MERRY CHRISTMAS FEAST" />
+              </div>
+              <div class="form-group">
+                <label>Offer Highlight Badge</label>
+                <input type="text" id="bcPosterBadge" placeholder="e.g. FLAT 20% OFF + FREE DELIVERY" />
+              </div>
+              <div class="form-group">
+                <label>Offer Details / Valid Dates</label>
+                <input type="text" id="bcPosterSub" placeholder="e.g. Valid 24–26 Dec • Dine-In &amp; Home Delivery" />
+              </div>
+              <div style="text-align:center;background:#f8f5ef;border:1px solid var(--border);border-radius:14px;padding:12px;margin-bottom:10px;">
+                <canvas id="offerPosterCanvas" width="720" height="900" style="width:100%;max-width:290px;height:auto;border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,0.18);"></canvas>
+                <div style="margin-top:10px;">
+                  <button type="button" id="downloadOfferPosterBtn" class="btn-primary" style="width:100%;">⬇️ Download Offer Poster (PNG)</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Right: Editable WhatsApp Message -->
+            <div>
+              <div style="font-size:0.8rem;font-weight:800;color:var(--text-muted);text-transform:uppercase;margin-bottom:8px;">3. WhatsApp Message Text</div>
+              <div class="form-group">
+                <label>Message (use <code>{name}</code> for customer's name)</label>
+                <textarea id="bcMessageText" rows="13" style="font-size:0.86rem;line-height:1.45;"></textarea>
+              </div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <button type="button" id="copyBroadcastMsgBtn" class="btn-secondary" style="flex:1;">📋 Copy Message</button>
+                <button type="button" id="shareBroadcastWaBtn" class="btn-whatsapp" style="flex:1;padding:10px 14px;font-size:0.88rem;">💬 Share on WhatsApp</button>
+              </div>
+              <p style="font-size:0.76rem;color:var(--text-muted);margin-top:8px;">
+                💡 Tip: Download the poster above &amp; attach it in WhatsApp Status or Broadcast Lists along with the copied message!
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Customer Broadcast Send Queue -->
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px;">
+            <div>
+              <h3 style="font-size:1.05rem;">👥 Send to All Customers on WhatsApp</h3>
+              <div id="broadcastProgressText" style="font-size:0.8rem;color:var(--veg);font-weight:700;margin-top:2px;"></div>
+            </div>
+            <button type="button" id="resetBroadcastSentBtn" class="btn-secondary" style="padding:6px 11px;font-size:0.78rem;">🔄 Reset Sent Ticks</button>
+          </div>
+
+          <div class="form-group" style="margin-bottom:12px;">
+            <label for="bcExtraNumbers">Add Extra Mobile Numbers (optional — comma or new line separated, e.g. 9876543210, 9988776655)</label>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <input type="text" id="bcExtraNumbers" placeholder="9876543210, 9988776655" style="flex:1;min-width:200px;" />
+              <button type="button" id="addExtraBcNumsBtn" class="btn-secondary">➕ Add to List</button>
+            </div>
+          </div>
+
+          <div id="broadcastCustomersList"></div>
+        </div>
       </section>
 
       <!-- TAB 2: MENU QR CODE -->
