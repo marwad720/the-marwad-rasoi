@@ -18,6 +18,9 @@ const DEFAULT_STORE = {
     adminPin: '1234',
     deliveryFee: 50,
     freeDeliveryAbove: 0,
+    deliveryRadiusKm: 5,
+    restaurantLat: 26.9056,
+    restaurantLng: 75.7366,
     publicMenuUrl: '',
     isOnline: true
   },
@@ -1608,6 +1611,7 @@ async function createOrder({ items, customer, orderType = 'delivery', tableNo = 
       locationUrl: String(customer.locationUrl || '').trim(),
       lat: customer.lat ?? null,
       lng: customer.lng ?? null,
+      distanceKm: customer.distanceKm ?? null,
       notes: String(customer.notes || '').trim()
     }
   };
@@ -1733,7 +1737,7 @@ async function getDailySales() {
     if (o.status === 'cancelled' || o.orderType === 'dine_in_kot') continue;
     const dk = o.dateKey || getISTDateKey(o.createdAt);
     const total = Number(o.total || 0);
-    const isPaid = ['paid', 'preparing', 'delivered'].includes(o.status);
+    const isPaid = ['paid', 'preparing', 'out_for_delivery', 'delivered'].includes(o.status);
 
     allTimeOrders += 1;
     allTimeSales += total;

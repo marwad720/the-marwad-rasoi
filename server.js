@@ -156,12 +156,24 @@ const server = http.createServer(async (req, res) => {
         'openHours',
         'deliveryFee',
         'freeDeliveryAbove',
+        'deliveryRadiusKm',
+        'restaurantLat',
+        'restaurantLng',
         'publicMenuUrl',
         'isOnline'
       ];
       const patch = {};
       for (const key of allowed) {
         if (body[key] !== undefined) patch[key] = body[key];
+      }
+      if (patch.deliveryRadiusKm !== undefined) {
+        patch.deliveryRadiusKm = Math.max(0, Number(patch.deliveryRadiusKm) || 0);
+      }
+      if (patch.restaurantLat !== undefined && patch.restaurantLat !== '') {
+        patch.restaurantLat = Number(patch.restaurantLat);
+      }
+      if (patch.restaurantLng !== undefined && patch.restaurantLng !== '') {
+        patch.restaurantLng = Number(patch.restaurantLng);
       }
       if (body.newAdminPin && String(body.newAdminPin).trim().length >= 4) {
         patch.adminPin = String(body.newAdminPin).trim();
@@ -227,6 +239,41 @@ const server = http.createServer(async (req, res) => {
       }
       if (!body.customer || !body.customer.name || !body.customer.phone || !body.customer.address) {
         return sendJson(res, 400, { error: 'Customer name, contact number, and address are required' });
+      }
+      // Enforce Delivery Radius (km) if configured in Settings and customer GPS is provided
+      const radiusKm = Number(currentSettings.deliveryRadiusKm || 0);
+      const restLat = Number(currentSettings.restaurantLat);
+      const restLng = Number(currentSettings.restaurantLng);
+      let custLat = body.customer.lat != null && body.customer.lat !== '' ? Number(body.customer.lat) : null;
+      let custLng = body.customer.lng != null && body.customer.lng !== '' ? Number(body.customer.lng) : null;
+      if ((custLat == null || Number.isNaN(custLat)) && body.customer.locationUrl) {
+        const m = String(body.customer.locationUrl).match(/(-?\d+\.\d+)\s*,\s*(-?\d+\.\d+)/);
+        if (m) {
+          custLat = Number(m[1]);
+          custLng = Number(m[2]);
+        }
+      }
+      if (
+        Number.isFinite(restLat) &&
+        Number.isFinite(restLng) &&
+        Number.isFinite(custLat) &&
+        Number.isFinite(custLng)
+      ) {
+        const toRad = (deg) => (deg * Math.PI) / 180;
+        const dLat = toRad(custLat - restLat);
+        const dLng = toRad(custLng - restLng);
+        const a =
+          Math.sin(dLat / 2) ** 2 +
+          Math.cos(toRad(restLat)) * Math.cos(toRad(custLat)) * Math.sin(dLng / 2) ** 2;
+        const distKm = Number((6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))).toFixed(2));
+        body.customer.lat = custLat;
+        body.customer.lng = custLng;
+        body.customer.distanceKm = distKm;
+        if (radiusKm > 0 && distKm > radiusKm) {
+          return sendJson(res, 400, {
+            error: `Sorry! Your location is ${distKm.toFixed(1)} km away. ${currentSettings.restaurantName || 'We'} currently deliver within ${radiusKm} km.`
+          });
+        }
       }
       const order = await db.createOrder({ items: body.items, customer: body.customer });
       return sendJson(res, 201, { order });
