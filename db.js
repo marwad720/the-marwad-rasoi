@@ -2510,6 +2510,33 @@ async function sendTableToKitchen(tableNo) {
   return { kotOrder, table: savedTable };
 }
 
+async function resetAllRecords() {
+  if (dbMode === 'mongodb') {
+    await Promise.all([
+      mongoDb.collection('orders').deleteMany({}),
+      mongoDb.collection('customers').deleteMany({}),
+      mongoDb.collection('expenses').deleteMany({}),
+      mongoDb.collection('riders').deleteMany({}),
+      mongoDb.collection('tables').deleteMany({}),
+      mongoDb.collection('counters').updateOne(
+        { _id: 'order_counter' },
+        { $set: { seq: 1000 } },
+        { upsert: true }
+      )
+    ]);
+    return { cleared: true, mode: 'mongodb' };
+  }
+  const store = readLocalStore();
+  store.orders = [];
+  store.customers = [];
+  store.expenses = [];
+  store.riders = [];
+  store.tables = [];
+  store.orderCounter = 1001;
+  writeLocalStore(store);
+  return { cleared: true, mode: 'local_json' };
+}
+
 module.exports = {
   initDb,
   getDbStatus,
@@ -2544,5 +2571,6 @@ module.exports = {
   addCustomerOrderToTable,
   waiterUpdateTable,
   sendTableToKitchen,
-  checkoutTable
+  checkoutTable,
+  resetAllRecords
 };

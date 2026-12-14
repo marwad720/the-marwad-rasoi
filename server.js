@@ -141,6 +141,13 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 401, { error: 'Invalid Admin PIN' });
     }
 
+    // Admin: Reset all transactional records (fresh app — keeps Menu & Settings)
+    if (pathname === '/api/admin/reset-data' && method === 'POST') {
+      if (!(await verifyAdmin(req))) return sendJson(res, 401, { error: 'Unauthorized' });
+      const result = await db.resetAllRecords();
+      return sendJson(res, 200, { ok: true, ...result });
+    }
+
     // Admin: Update settings
     if (pathname === '/api/settings' && method === 'PUT') {
       if (!(await verifyAdmin(req))) return sendJson(res, 401, { error: 'Unauthorized' });
