@@ -332,13 +332,13 @@
         <div id="expenseKpiGrid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;"></div>
       </section>
 
-      <!-- TAB: CUSTOMERS DIRECTORY -->
+      <!-- TAB: CUSTOMERS DATABASE -->
       <section id="tab-customers" class="tab-panel" style="display:none;">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;flex-wrap:wrap;gap:10px;">
-          <h2 style="font-size:1.15rem;">👥 Customer Directory</h2>
+          <h2 style="font-size:1.15rem;">👥 Customer Database</h2>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
             <button id="refreshCustomersBtn" class="btn-secondary" type="button">🔄 Refresh</button>
-            <button id="exportCustomersCsvBtn" class="btn-primary" type="button">⬇️ Export Customers CSV</button>
+            <button id="exportCustomersCsvBtn" class="btn-primary" type="button">⬇️ Export Customer Database CSV</button>
           </div>
         </div>
         <div class="form-group">
@@ -567,6 +567,15 @@
 
             <button type="submit" class="btn-primary">💾 Save All Settings</button>
           </form>
+
+          <hr style="border:none;border-top:1px solid var(--border);margin:20px 0;" />
+          <div style="background:#fef2f2;border:1.5px solid #fecaca;border-radius:12px;padding:14px;">
+            <h3 style="font-size:0.98rem;color:#991b1b;margin-bottom:6px;">🧹 Reset All Records (Fresh App)</h3>
+            <p style="font-size:0.82rem;color:#7f1d1d;margin-bottom:10px;">
+              Removes all Orders, Sales History, Expenses, Customer Database records, Riders, and Active Table Bills. Your <strong>Menu Items &amp; Restaurant Settings stay safe</strong>.
+            </p>
+            <button type="button" id="resetAllRecordsBtn" class="btn-danger">🗑️ Clear All Records &amp; Start Fresh</button>
+          </div>
         </div>
       </section>
     </main>

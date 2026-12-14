@@ -2633,6 +2633,21 @@
     }
   });
 
+  document.getElementById('resetAllRecordsBtn')?.addEventListener('click', async () => {
+    const ok = confirm(
+      'Are you sure you want to CLEAR ALL ORDERS, SALES, EXPENSES, CUSTOMERS, RIDERS & ACTIVE TABLES?\n\nYour Menu Items and Restaurant Settings will be kept safely.'
+    );
+    if (!ok) return;
+    try {
+      await api('/api/admin/reset-data', { method: 'POST' });
+      knownOrderIds.clear();
+      await loadAllData();
+      showToast('All records cleared — Fresh App ready!');
+    } catch (err) {
+      alert(err.message);
+    }
+  });
+
   // Auto-unlock persistently once unlocked in the morning (survives backgrounding/restarts).
   // Only clears PIN if the server explicitly rejects with 401 (Invalid PIN); retries on temporary network/server wake-up.
   function autoUnlockSavedPin() {
