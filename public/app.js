@@ -755,8 +755,10 @@
       const dlBtn = document.getElementById('downloadCustPayQrBtn');
 
       const upiId = String(state.settings.upiId || '').trim();
+      const payQrName = String(state.settings.paymentQrName || state.settings.restaurantName || 'THE MARWAR RASOI').trim();
+      const payQrNote = String(state.settings.paymentQrNote || '').trim();
       const upiUri = upiId
-        ? `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(state.settings.restaurantName || 'THE MARWAR RASOI')}&am=${encodeURIComponent(order.total)}&cu=INR&tn=${encodeURIComponent('Order ' + order.id)}`
+        ? `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(payQrName)}&am=${encodeURIComponent(order.total)}&cu=INR&tn=${encodeURIComponent('Order ' + order.id)}`
         : '';
 
       let savedQrDataUrl = '';
@@ -786,7 +788,15 @@
       }
 
       if (qrBox) qrBox.style.display = savedQrDataUrl ? 'block' : 'none';
-      if (upiTextEl) upiTextEl.textContent = upiId ? `UPI ID: ${upiId} • Exact Amount: ${formatMoney(order.total)}` : '';
+      if (upiTextEl) {
+        const parts = [];
+        if (payQrName) parts.push(`<strong>${escapeHtml(payQrName)}</strong>`);
+        if (upiId) parts.push(`UPI: ${escapeHtml(upiId)}`);
+        parts.push(`Exact Amount: ${formatMoney(order.total)}`);
+        upiTextEl.innerHTML =
+          parts.join(' • ') +
+          (payQrNote ? `<div style="font-size:0.76rem;color:var(--text-muted);font-weight:500;margin-top:4px;">${escapeHtml(payQrNote)}</div>` : '');
+      }
       if (upiPayBtn) {
         if (upiUri) {
           upiPayBtn.href = upiUri;
@@ -967,8 +977,8 @@
             const d = await r.json();
             const prevOnline = state.settings.isOnline !== false;
             const nextOnline = d.settings.isOnline !== false;
+            state.settings = d.settings;
             if (prevOnline !== nextOnline) {
-              state.settings = d.settings;
               renderHeader();
               renderMenu();
               renderCartBar();

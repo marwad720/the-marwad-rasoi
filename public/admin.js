@@ -2600,6 +2600,10 @@
     const scExpEl = document.getElementById('sScratchExpiryDays');
     if (scExpEl) scExpEl.value = currentSettings.scratchExpiryDays ?? 10;
     document.getElementById('sUpiId').value = currentSettings.upiId || '';
+    const pnEl = document.getElementById('sPayQrName');
+    if (pnEl) pnEl.value = currentSettings.paymentQrName || currentSettings.restaurantName || '';
+    const pnoteEl = document.getElementById('sPayQrNote');
+    if (pnoteEl) pnoteEl.value = currentSettings.paymentQrNote || '';
     pendingQrDataUrl = currentSettings.paymentQrDataUrl || '';
     updateQrPreviewUI();
   }
@@ -2620,9 +2624,35 @@
     if (!file) return;
     const reader = new FileReader();
     reader.onload = () => {
-      pendingQrDataUrl = reader.result;
-      updateQrPreviewUI();
-      showToast('Payment QR loaded — click Save Settings');
+      // Auto-resize large phone camera QR photos to max 520px for fast instant upload & loading
+      const img = new Image();
+      img.onload = () => {
+        const maxDim = 520;
+        let w = img.width;
+        let h = img.height;
+        if (w > maxDim || h > maxDim) {
+          if (w >= h) {
+            h = Math.round((h * maxDim) / w);
+            w = maxDim;
+          } else {
+            w = Math.round((w * maxDim) / h);
+            h = maxDim;
+          }
+        }
+        const c = document.createElement('canvas');
+        c.width = w;
+        c.height = h;
+        c.getContext('2d').drawImage(img, 0, 0, w, h);
+        pendingQrDataUrl = c.toDataURL('image/jpeg', 0.88);
+        updateQrPreviewUI();
+        showToast('Custom Payment QR ready — tap Save All Settings!');
+      };
+      img.onerror = () => {
+        pendingQrDataUrl = reader.result;
+        updateQrPreviewUI();
+        showToast('Custom Payment QR loaded — tap Save All Settings!');
+      };
+      img.src = reader.result;
     };
     reader.readAsDataURL(file);
   });
@@ -2680,6 +2710,8 @@
         scratchMinOrder: Math.max(0, Number(document.getElementById('sScratchMinOrder')?.value) || 499),
         scratchExpiryDays: Math.max(1, Number(document.getElementById('sScratchExpiryDays')?.value) || 10),
         upiId: document.getElementById('sUpiId').value.trim(),
+        paymentQrName: (document.getElementById('sPayQrName')?.value || '').trim(),
+        paymentQrNote: (document.getElementById('sPayQrNote')?.value || '').trim(),
         paymentQrDataUrl: pendingQrDataUrl
       };
       if (newPin) payload.newAdminPin = newPin;

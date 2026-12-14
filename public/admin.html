@@ -641,16 +641,27 @@
             </div>
 
             <hr style="border:none;border-top:1px solid var(--border);margin:16px 0;" />
-            <h3 style="font-size:1rem;margin-bottom:10px;">💳 Payment QR Confirmation Setup</h3>
+            <h3 style="font-size:1rem;margin-bottom:6px;">💳 Customize Customer Payment QR (Change Anytime)</h3>
+            <p style="font-size:0.82rem;color:var(--text-muted);margin-bottom:10px;">
+              Customize the Payment QR shown automatically to customers right after they place an order. Upload your own GPay/PhonePe/Paytm QR image <strong>or</strong> enter any UPI ID for an auto-generated exact-amount QR!
+            </p>
 
             <div class="grid-2">
               <div class="form-group">
                 <label>Restaurant UPI ID (auto-generates exact-amount Payment QR)</label>
-                <input type="text" id="sUpiId" placeholder="e.g. myrestaurant@okicici" />
+                <input type="text" id="sUpiId" placeholder="e.g. vijay.singh725@ybl" />
               </div>
               <div class="form-group">
-                <label>Upload Your Payment QR Image (GPay / PhonePe / Paytm)</label>
+                <label>Upload Custom Payment QR Image (PhonePe / GPay / Paytm)</label>
                 <input type="file" id="sQrFile" accept="image/*" />
+              </div>
+              <div class="form-group">
+                <label>Payee / Account Display Name (shown under QR)</label>
+                <input type="text" id="sPayQrName" placeholder="e.g. THE MARWAR RASOI • Vijay Singh" />
+              </div>
+              <div class="form-group">
+                <label>Custom Payment Instruction Note (shown to customer)</label>
+                <input type="text" id="sPayQrNote" placeholder="e.g. Scan & Pay via PhonePe / GPay and send screenshot" />
               </div>
             </div>
 
