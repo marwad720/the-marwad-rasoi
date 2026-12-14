@@ -1,7 +1,25 @@
 (() => {
   'use strict';
 
-  let adminPin = sessionStorage.getItem('qr_menu_admin_pin') || '';
+  let adminPin = localStorage.getItem('qr_menu_admin_pin') || sessionStorage.getItem('qr_menu_admin_pin') || '';
+  if (adminPin) {
+    try { localStorage.setItem('qr_menu_admin_pin', adminPin); } catch (_) {}
+  }
+
+  function getISTDateKey(dateInput) {
+    try {
+      const d = dateInput ? new Date(dateInput) : new Date();
+      return new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Kolkata',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit'
+      }).format(d);
+    } catch (_) {
+      return new Date().toISOString().slice(0, 10);
+    }
+  }
+  let lastRenderedDateKey = getISTDateKey();
   let currentSettings = {};
   let currentMenu = [];
   let currentOrders = [];
@@ -244,6 +262,10 @@
         syncEl.textContent = `🟢 Auto-Refresh Every 5s • Last synced: ${new Date().toLocaleTimeString()}`;
       }
 
+      const currentDayKey = getISTDateKey();
+      const dayChanged = currentDayKey !== lastRenderedDateKey;
+      if (dayChanged) lastRenderedDateKey = currentDayKey;
+
       if (newlyArrived.length > 0) {
         newlyArrived.forEach((o) => knownOrderIds.add(o.id));
         currentOrders = latestOrders;
@@ -257,7 +279,7 @@
           api(`/api/riders?_t=${Date.now()}`, { cache: 'no-store' }).then((r) => { currentRiders = r.riders; renderRiders(); }),
           api(`/api/tables?_t=${Date.now()}`, { cache: 'no-store' }).then((r) => { currentTables = r.tables || []; renderTables(); })
         ]).catch(() => {});
-      } else if (newSig !== lastOrdersSignature) {
+      } else if (newSig !== lastOrdersSignature || dayChanged) {
         // Only re-render if owner is not currently interacting with a dropdown inside ordersList
         const activeTag = document.activeElement && document.activeElement.tagName;
         const editingDropdown = activeTag === 'SELECT' && document.getElementById('ordersList')?.contains(document.activeElement);
@@ -364,10 +386,16 @@
     });
     if (!resp.ok) {
       const data = await resp.json().catch(() => ({}));
-      throw new Error(data.error || 'Invalid PIN');
+      const err = new Error(data.error || 'Invalid PIN');
+      err.statusCode = resp.status;
+      throw err;
     }
     adminPin = pin;
-    sessionStorage.setItem('qr_menu_admin_pin', pin);
+    try { localStorage.setItem('qr_menu_admin_pin', pin); } catch (_) {}
+    try { sessionStorage.setItem('qr_menu_admin_pin', pin); } catch (_) {}
+    if (window.AndroidBridge && typeof window.AndroidBridge.setAdminPin === 'function') {
+      try { window.AndroidBridge.setAdminPin(pin); } catch (_) {}
+    }
     loginScreen.style.display = 'none';
     dashboardApp.style.display = 'block';
     await loadAllData();
@@ -386,7 +414,11 @@
   document.getElementById('logoutBtn').addEventListener('click', () => {
     stopContinuousAlarm();
     if (pollInterval) clearInterval(pollInterval);
-    sessionStorage.removeItem('qr_menu_admin_pin');
+    try { localStorage.removeItem('qr_menu_admin_pin'); } catch (_) {}
+    try { sessionStorage.removeItem('qr_menu_admin_pin'); } catch (_) {}
+    if (window.AndroidBridge && typeof window.AndroidBridge.setAdminPin === 'function') {
+      try { window.AndroidBridge.setAdminPin(''); } catch (_) {}
+    }
     adminPin = '';
     dashboardApp.style.display = 'none';
     loginScreen.style.display = 'flex';
@@ -592,17 +624,25 @@
   }
 
   // ===== ORDERS =====
-  let orderQueueFilter = 'all';
+  let orderQueueFilter = 'pending';
 
   function renderOrders() {
     const container = document.getElementById('ordersList');
     const ridersStrip = document.getElementById('activeRidersStrip');
     const filterBar = document.getElementById('orderQueueFilters');
-    document.getElementById('orderCountBadge').textContent = currentOrders.length;
+
+    // Auto-clear daily: only show TODAY's (IST) orders in the live Orders tab;
+    // all previous days' orders stay permanently recorded in Daily Sales, Customers & Rider Reports!
+    const todayKey = getISTDateKey();
+    lastRenderedDateKey = todayKey;
+    const todayOrders = currentOrders.filter((o) => {
+      const orderDay = o.dateKey || getISTDateKey(o.createdAt);
+      return orderDay === todayKey;
+    });
 
     // 1. Live Multi-Rider Tracking Strip (track 5-10 active riders at a glance!)
     if (ridersStrip) {
-      const activeDeliveries = currentOrders.filter(
+      const activeDeliveries = todayOrders.filter(
         (o) => o.delivery && o.status !== 'delivered' && o.status !== 'cancelled' && o.delivery.trackingActive !== false
       );
       if (activeDeliveries.length > 0) {
@@ -644,29 +684,37 @@
       }
     }
 
-    // 2. Order Queue Filter Pills with Live Counts
+    // 2. Order Queue Filter Pills with Live Counts (Today Only)
     const counts = {
-      all: currentOrders.length,
-      pending: currentOrders.filter((o) => ['pending_payment', 'payment_qr_sent', 'paid'].includes(o.status)).length,
-      kitchen: currentOrders.filter((o) => o.status === 'preparing').length,
-      delivery: currentOrders.filter((o) => o.status === 'out_for_delivery').length,
-      delivered: currentOrders.filter((o) => o.status === 'delivered').length
+      pending: todayOrders.filter((o) => ['pending_payment', 'payment_qr_sent', 'paid'].includes(o.status)).length,
+      kitchen: todayOrders.filter((o) => o.status === 'preparing').length,
+      delivery: todayOrders.filter((o) => o.status === 'out_for_delivery').length,
+      delivered: todayOrders.filter((o) => o.status === 'delivered').length,
+      all: todayOrders.length
     };
+
+    // Badge shows only active open orders (New + Kitchen + Out for Delivery)
+    const activeOpenCount = counts.pending + counts.kitchen + counts.delivery;
+    document.getElementById('orderCountBadge').textContent = activeOpenCount;
 
     if (filterBar) {
       const pills = [
-        { k: 'all', label: `All (${counts.all})` },
-        { k: 'pending', label: `🔴 New / Pending (${counts.pending})` },
+        { k: 'pending', label: `🔴 New Orders (${counts.pending})` },
         { k: 'kitchen', label: `👨‍🍳 In Kitchen (${counts.kitchen})` },
         { k: 'delivery', label: `🛵 Out for Delivery (${counts.delivery})` },
-        { k: 'delivered', label: `✅ Delivered (${counts.delivered})` }
+        { k: 'delivered', label: `✅ Delivered (${counts.delivered})` },
+        { k: 'all', label: `📋 All Today (${counts.all})` }
       ];
-      filterBar.innerHTML = pills
-        .map(
-          (p) =>
-            `<button type="button" class="cat-pill ${orderQueueFilter === p.k ? 'active' : ''}" data-oqueue="${p.k}">${p.label}</button>`
-        )
-        .join('');
+      filterBar.innerHTML =
+        `<div style="width:100%;font-size:0.75rem;color:var(--text-muted);margin-bottom:6px;">
+          📅 Today's Orders (<strong>${escapeHtml(todayKey)}</strong>) • Auto-clears every morning at 12:00 AM (past orders are saved in <strong>📊 Report → Daily Sales</strong>)
+        </div>` +
+        pills
+          .map(
+            (p) =>
+              `<button type="button" class="cat-pill ${orderQueueFilter === p.k ? 'active' : ''}" data-oqueue="${p.k}">${p.label}</button>`
+          )
+          .join('');
       filterBar.querySelectorAll('[data-oqueue]').forEach((b) =>
         b.addEventListener('click', () => {
           orderQueueFilter = b.dataset.oqueue;
@@ -675,17 +723,17 @@
       );
     }
 
-    if (currentOrders.length === 0) {
+    if (todayOrders.length === 0) {
       container.innerHTML = `
         <div class="card" style="text-align:center;padding:42px 20px;color:var(--text-muted);">
-          <div style="font-size:2.4rem;margin-bottom:8px;">📭</div>
-          <h3>No orders yet</h3>
-          <p style="font-size:0.88rem;margin-top:4px;">When customers scan your QR code and place orders via WhatsApp, they will appear here with their contact no, address &amp; location.</p>
+          <div style="font-size:2.4rem;margin-bottom:8px;">☀️</div>
+          <h3>Fresh Day — No orders yet today (${escapeHtml(todayKey)})</h3>
+          <p style="font-size:0.88rem;margin-top:4px;">New orders placed today will appear here automatically. Previous days' orders are permanently saved in <strong>📊 Report → Daily Sales</strong>.</p>
         </div>`;
       return;
     }
 
-    const visibleOrders = currentOrders.filter((o) => {
+    const visibleOrders = todayOrders.filter((o) => {
       if (orderQueueFilter === 'pending') return ['pending_payment', 'payment_qr_sent', 'paid'].includes(o.status);
       if (orderQueueFilter === 'kitchen') return o.status === 'preparing';
       if (orderQueueFilter === 'delivery') return o.status === 'out_for_delivery';
@@ -694,7 +742,17 @@
     });
 
     if (visibleOrders.length === 0) {
-      container.innerHTML = `<div class="card" style="text-align:center;padding:28px 16px;color:var(--text-muted);">No orders in this queue right now.</div>`;
+      const emptyMsg =
+        orderQueueFilter === 'pending'
+          ? '✅ All caught up! No new/pending orders right now.'
+          : orderQueueFilter === 'kitchen'
+            ? '👨‍🍳 No orders currently being prepared in kitchen.'
+            : orderQueueFilter === 'delivery'
+              ? '🛵 No orders currently out for delivery.'
+              : orderQueueFilter === 'delivered'
+                ? '📦 No delivered orders yet today.'
+                : 'No orders in this queue right now.';
+      container.innerHTML = `<div class="card" style="text-align:center;padding:28px 16px;color:var(--text-muted);">${emptyMsg}</div>`;
       return;
     }
 
@@ -2446,7 +2504,11 @@
       currentSettings = res.settings;
       if (newPin) {
         adminPin = newPin;
-        sessionStorage.setItem('qr_menu_admin_pin', newPin);
+        try { localStorage.setItem('qr_menu_admin_pin', newPin); } catch (_) {}
+        try { sessionStorage.setItem('qr_menu_admin_pin', newPin); } catch (_) {}
+        if (window.AndroidBridge && typeof window.AndroidBridge.setAdminPin === 'function') {
+          try { window.AndroidBridge.setAdminPin(newPin); } catch (_) {}
+        }
         document.getElementById('sNewPin').value = '';
       }
       document.getElementById('dashRestName').textContent = currentSettings.restaurantName;
@@ -2458,11 +2520,28 @@
     }
   });
 
-  // Auto-unlock if already logged in this session
+  // Auto-unlock persistently once unlocked in the morning (survives backgrounding/restarts).
+  // Only clears PIN if the server explicitly rejects with 401 (Invalid PIN); retries on temporary network/server wake-up.
+  function autoUnlockSavedPin() {
+    if (!adminPin) return;
+    loginError.textContent = 'Reconnecting...';
+    tryUnlock(adminPin)
+      .then(() => {
+        loginError.textContent = '';
+      })
+      .catch((err) => {
+        if (err && (err.statusCode === 401 || err.statusCode === 403)) {
+          try { localStorage.removeItem('qr_menu_admin_pin'); } catch (_) {}
+          try { sessionStorage.removeItem('qr_menu_admin_pin'); } catch (_) {}
+          adminPin = '';
+          loginError.textContent = '';
+        } else {
+          loginError.textContent = 'Reconnecting to server...';
+          setTimeout(autoUnlockSavedPin, 3000);
+        }
+      });
+  }
   if (adminPin) {
-    tryUnlock(adminPin).catch(() => {
-      sessionStorage.removeItem('qr_menu_admin_pin');
-      adminPin = '';
-    });
+    autoUnlockSavedPin();
   }
 })();
