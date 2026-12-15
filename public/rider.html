@@ -367,7 +367,7 @@
 
         logoutBtn.style.display = 'inline-flex';
         restNameEl.textContent = restaurant.name || 'THE MARWAR RASOI';
-        riderSubEl.textContent = `🛵 ${rider.name} (${rider.phone}) • ${curr}${rider.feePerDelivery}/delivery`;
+        riderSubEl.textContent = `🛵 ${rider.name} (${rider.phone}) • <1km ${curr}20 | 1–2km ${curr}40 | >2km ${curr}60`;
         orderIdBadge.textContent = '';
 
         // If rider selected an order, show detail view
@@ -408,7 +408,7 @@
                   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
                     <strong style="font-size:1.08rem;color:#dc2626;">🔔 ${escapeHtml(o.id)}</strong>
                     <span style="background:#16a34a;color:#fff;padding:4px 10px;border-radius:999px;font-weight:900;font-size:0.84rem;">
-                      Payout: ${curr}${o.riderFee}
+                      ${o.distanceKm != null ? `📏 ${Number(o.distanceKm).toFixed(1)} km • ` : ''}Delivery Charge: ${curr}${o.riderFee}
                     </span>
                   </div>
                   <div style="font-size:0.87rem;margin-bottom:10px;">

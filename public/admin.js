@@ -834,8 +834,12 @@
               ${
                 !isDineIn
                   ? `<div style="display:flex;justify-content:space-between;font-size:0.84rem;color:var(--text-muted);margin-top:4px;border-top:1px dashed var(--border);padding-top:6px;">
-                      <span>Delivery Charge</span>
-                      <span>${order.deliveryFee === 0 ? 'FREE' : formatMoney(order.deliveryFee)}</span>
+                      <span>Customer Delivery</span>
+                      <span style="color:var(--veg);font-weight:700;">FREE</span>
+                    </div>
+                    <div style="display:flex;justify-content:space-between;font-size:0.82rem;color:#0369a1;font-weight:700;margin-top:3px;">
+                      <span>🛵 Rider Delivery Charge ${order.customer.distanceKm != null ? `(${Number(order.customer.distanceKm).toFixed(1)} km)` : ''}</span>
+                      <span>${formatMoney(order.delivery?.riderFee ?? order.riderPayout ?? 40)}</span>
                     </div>`
                   : ''
               }

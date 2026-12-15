@@ -100,12 +100,8 @@
     const items = getCartItems();
     const subtotal = items.reduce((sum, i) => sum + i.price * i.qty, 0);
     const totalQty = items.reduce((sum, i) => sum + i.qty, 0);
-    if (state.tableNo) {
-      return { items, totalQty, subtotal, deliveryFee: 0, total: subtotal };
-    }
-    const freeAbove = Number(state.settings.freeDeliveryAbove || 0);
-    const fee = freeAbove > 0 && subtotal >= freeAbove ? 0 : Number(state.settings.deliveryFee || 0);
-    return { items, totalQty, subtotal, deliveryFee: subtotal > 0 ? fee : 0, total: subtotal + (subtotal > 0 ? fee : 0) };
+    // Customer always sees FREE delivery (distance-based rider payout is shown in Rider App)
+    return { items, totalQty, subtotal, deliveryFee: 0, total: subtotal };
   }
 
   function loadSavedCustomer() {
