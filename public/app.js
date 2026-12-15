@@ -629,6 +629,9 @@
     lines.push(``);
     lines.push(`Subtotal: ${formatMoney(order.subtotal)}`);
     lines.push(`Delivery: ${order.deliveryFee === 0 ? 'FREE' : formatMoney(order.deliveryFee)}`);
+    if (order.discount > 0 && order.appliedCoupon) {
+      lines.push(`🎁 Discount (${order.appliedCoupon.code}): −${formatMoney(order.discount)}`);
+    }
     lines.push(`💰 *GRAND TOTAL: ${formatMoney(order.total)}*`);
     lines.push(``);
     lines.push(`👤 *CUSTOMER DETAILS:*`);
