@@ -320,7 +320,7 @@ const server = http.createServer(async (req, res) => {
 
     // Public: Check if customer qualifies for 1st-order 25% OFF + return any delivered Scratch Card Coupons
     if (pathname === '/api/customers/offer-status' && method === 'GET') {
-      const phone = parsedUrl.searchParams.get('phone') || '';
+      const phone = urlObj.searchParams.get('phone') || '';
       const offer = await db.getCustomerOfferStatus(phone);
       return sendJson(res, 200, offer);
     }
