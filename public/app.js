@@ -185,16 +185,12 @@
   const TAB_SPECIAL = '⭐ Special Dishes';
   const TAB_BULK = '🎉 Bulk Order';
 
-  function isSpecialDish(item) {
-    if (item.bestseller) return true;
-    const cat = String(item.category || '').toLowerCase();
-    const nm = String(item.name || '').toLowerCase();
-    return cat.includes('special') || nm.includes('special');
-  }
-
   function renderCategories() {
     const specialTabs = state.tableNo ? ['All', TAB_SPECIAL] : ['All', TAB_SPECIAL, TAB_BULK];
-    const cats = [...specialTabs, ...getOrderedCategories(state.menu)];
+    const regularCats = getOrderedCategories(state.menu).filter(
+      (c) => c.toLowerCase() !== 'special dishes' && c.toLowerCase() !== 'bulk order'
+    );
+    const cats = [...specialTabs, ...regularCats];
     el.categoryPills.innerHTML = cats
       .map((cat) => {
         const isAct = state.activeCategory === cat;
@@ -217,6 +213,8 @@
         state.activeCategory = btn.dataset.cat;
         if (state.activeCategory === TAB_BULK) {
           setBulkOrderMode(true);
+        } else {
+          setBulkOrderMode(false);
         }
         renderCategories();
         renderMenu();
@@ -235,22 +233,45 @@
     const isSpecialTab = state.activeCategory === TAB_SPECIAL;
     const isBulkTab = state.activeCategory === TAB_BULK;
 
-    let specialItems = state.menu.filter(isSpecialDish);
-    if (specialItems.length === 0) {
-      specialItems = state.menu.filter((i) =>
-        /shahi paneer|dal baati|dal makhani|butter chicken|biryani|paneer tikka|kadhai|mutton/i.test(i.name || '')
-      );
-    }
-
-    const sourceList = isSpecialTab ? specialItems : state.menu;
-    const filtered = sourceList.filter((item) => {
-      if (!isSpecialTab && !isBulkTab && state.activeCategory !== 'All' && item.category !== state.activeCategory) return false;
+    const filtered = state.menu.filter((item) => {
+      const catLower = String(item.category || '').trim().toLowerCase();
+      if (isSpecialTab) {
+        if (catLower !== 'special dishes') return false;
+      } else if (isBulkTab) {
+        if (catLower !== 'bulk order') return false;
+      } else if (state.activeCategory !== 'All') {
+        if (item.category !== state.activeCategory) return false;
+      } else {
+        // Under "All", show regular menu dishes (keep Bulk Order & Special Dishes in their dedicated tabs unless searched)
+        if (!q && (catLower === 'bulk order' || catLower === 'special dishes')) return false;
+      }
       if (state.vegOnly && !item.isVeg) return false;
       if (q && !item.name.toLowerCase().includes(q) && !item.description.toLowerCase().includes(q)) return false;
       return true;
     });
 
     if (filtered.length === 0) {
+      if (isBulkTab) {
+        el.menuContainer.innerHTML = `
+          <div class="card" style="background:linear-gradient(135deg,#faf5ff,#f3e8ff);border:2px solid #a855f7;color:#581c87;margin-bottom:14px;padding:18px 16px;text-align:center;">
+            <div style="font-size:2rem;margin-bottom:6px;">🎉</div>
+            <div style="font-size:1.05rem;font-weight:900;margin-bottom:4px;">Bulk / Party Order Menu</div>
+            <div style="font-size:0.84rem;line-height:1.45;">
+              Bulk &amp; Party packages are being updated! For immediate Christmas / New Year party inquiries, WhatsApp us at <strong>+91 96027 55557</strong>.<br/>
+              <em>(4+ Hours Advance • 80% Advance • 20% on Delivery • FREE Delivery)</em>
+            </div>
+          </div>`;
+        return;
+      }
+      if (isSpecialTab) {
+        el.menuContainer.innerHTML = `
+          <div class="card" style="background:linear-gradient(135deg,#fffbeb,#fef3c7);border:2px solid #d4a02a;color:#78350f;margin-bottom:14px;padding:18px 16px;text-align:center;">
+            <div style="font-size:2rem;margin-bottom:6px;">⭐</div>
+            <div style="font-size:1.05rem;font-weight:900;margin-bottom:4px;">Chef's Special Dishes</div>
+            <div style="font-size:0.84rem;">Special Dishes are being updated — check back shortly!</div>
+          </div>`;
+        return;
+      }
       el.menuContainer.innerHTML = `
         <div style="text-align:center;padding:48px 16px;color:var(--text-muted);">
           <div style="font-size:2.2rem;margin-bottom:8px;">🍽️</div>

@@ -2392,7 +2392,7 @@
   } catch (_) {}
 
   function getAllMenuCategories() {
-    const set = new Set();
+    const set = new Set(['Special Dishes', 'Bulk Order']);
     currentMenu.forEach((m) => {
       if (m.category && String(m.category).trim()) set.add(String(m.category).trim());
     });
