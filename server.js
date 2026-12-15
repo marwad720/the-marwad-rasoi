@@ -318,6 +318,13 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 201, { order });
     }
 
+    // Public: Check if customer qualifies for 1st-order 25% OFF + return any delivered Scratch Card Coupons
+    if (pathname === '/api/customers/offer-status' && method === 'GET') {
+      const phone = parsedUrl.searchParams.get('phone') || '';
+      const offer = await db.getCustomerOfferStatus(phone);
+      return sendJson(res, 200, offer);
+    }
+
     // Public: Validate Scratch Card Coupon against cart (excludes Mutton items, min ₹499)
     if (pathname === '/api/coupons/validate' && method === 'POST') {
       const body = await parseBody(req);

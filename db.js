@@ -1791,6 +1791,59 @@ function calculateRiderDistanceFee(distanceKm, fallbackFee = 40) {
   return 60;
 }
 
+async function ensureDeliveredScratchCoupon(order) {
+  if (!order || order.orderType === 'dine_in' || order.orderType === 'dine_in_kot') return order;
+  if (order.rewardCoupon && order.rewardCoupon.code) return order;
+  const settings = await getSettings();
+  if (settings.scratchCouponsEnabled === false) return order;
+
+  const rewardCoupon = await createScratchCouponForOrder(order, settings);
+  const rewardSummary = {
+    code: rewardCoupon.code,
+    title: rewardCoupon.title,
+    minOrder: rewardCoupon.minOrder,
+    expiresAt: rewardCoupon.expiresAt
+  };
+  order.rewardCoupon = rewardSummary;
+  if (dbMode === 'mongodb') {
+    await mongoDb.collection('orders').updateOne({ id: order.id }, { $set: { rewardCoupon: rewardSummary } });
+  } else {
+    const store = readLocalStore();
+    const savedOrd = store.orders.find((x) => x.id === order.id);
+    if (savedOrd) {
+      savedOrd.rewardCoupon = rewardSummary;
+      writeLocalStore(store);
+    }
+  }
+  return order;
+}
+
+async function getCustomerOfferStatus(phone) {
+  const phoneNormalized = normalizePhone(phone);
+  if (!phoneNormalized || phoneNormalized.length < 10) {
+    return { isFirstOrder: false, firstOrderDiscountPct: 25, activeCoupons: [] };
+  }
+  let existingCustomer = null;
+  let allCoupons = [];
+  if (dbMode === 'mongodb') {
+    existingCustomer = await mongoDb.collection('customers').findOne({ phoneNormalized });
+    allCoupons = (await mongoDb.collection('coupons').find({ phoneNormalized, used: { $ne: true } }).sort({ createdAt: -1 }).toArray())
+      .map(({ _id, ...rest }) => rest);
+  } else {
+    const store = readLocalStore();
+    existingCustomer = store.customers.find((c) => c.phoneNormalized === phoneNormalized) || null;
+    allCoupons = (store.coupons || []).filter((c) => c.phoneNormalized === phoneNormalized && !c.used);
+  }
+  const nowMs = Date.now();
+  const activeCoupons = allCoupons.filter((c) => !c.expiresAt || new Date(c.expiresAt).getTime() >= nowMs);
+  const isFirstOrder = !existingCustomer || Number(existingCustomer.orderCount || 0) === 0;
+  return {
+    isFirstOrder,
+    firstOrderDiscountPct: 25,
+    activeCoupons
+  };
+}
+
 // ===== ORDERS + CUSTOMER RECORDING =====
 async function createOrder({ items, customer, orderType = 'delivery', tableNo = '', couponCode = '' }) {
   const settings = await getSettings();
@@ -1819,6 +1872,29 @@ async function createOrder({ items, customer, orderType = 'delivery', tableNo = 
       discount,
       excludesMutton: true
     };
+  } else if (!isDineIn) {
+    // By default, every 1st-time customer automatically gets 25% OFF on their first order (excl. Mutton items)
+    const offerStatus = await getCustomerOfferStatus(customer.phone);
+    if (offerStatus.isFirstOrder) {
+      const menuList = await getMenu();
+      const menuLookup = new Map(menuList.map((m) => [m.id, m]));
+      let eligibleSubtotal = 0;
+      for (const item of items || []) {
+        if (!isMuttonItem(item, menuLookup)) {
+          eligibleSubtotal += Number(item.price || 0) * Number(item.qty || 0);
+        }
+      }
+      if (eligibleSubtotal > 0) {
+        discount = Math.round(eligibleSubtotal * 0.25);
+        appliedCoupon = {
+          code: 'FIRST25',
+          title: '1st Order Welcome 25% OFF',
+          discount,
+          excludesMutton: true,
+          autoApplied: true
+        };
+      }
+    }
   }
 
   const total = Math.max(0, subtotal + deliveryFee - discount);
@@ -1930,31 +2006,11 @@ async function createOrder({ items, customer, orderType = 'delivery', tableNo = 
     writeLocalStore(store);
   }
 
-  if (appliedCoupon && appliedCoupon.code) {
+  if (appliedCoupon && appliedCoupon.code && !appliedCoupon.autoApplied) {
     await redeemCoupon(appliedCoupon.code, order.id);
   }
 
-  // Generate a Scratch Card Coupon for the customer's next delivery order (excl. Mutton, min ₹499)
-  if (!isDineIn && settings.scratchCouponsEnabled !== false) {
-    const rewardCoupon = await createScratchCouponForOrder(order, settings);
-    order.rewardCoupon = {
-      code: rewardCoupon.code,
-      title: rewardCoupon.title,
-      minOrder: rewardCoupon.minOrder,
-      expiresAt: rewardCoupon.expiresAt
-    };
-    if (dbMode === 'mongodb') {
-      await mongoDb.collection('orders').updateOne({ id: order.id }, { $set: { rewardCoupon: order.rewardCoupon } });
-    } else {
-      const store2 = readLocalStore();
-      const savedOrd = store2.orders.find((x) => x.id === order.id);
-      if (savedOrd) {
-        savedOrd.rewardCoupon = order.rewardCoupon;
-        writeLocalStore(store2);
-      }
-    }
-  }
-
+  // Note: Scratch Card Coupon for next order is unlocked strictly AFTER order is delivered!
   return order;
 }
 
@@ -1985,6 +2041,9 @@ async function updateOrderStatus(orderId, status) {
     );
     if (!res) return null;
     const { _id, ...rest } = res;
+    if (nextStatus === 'delivered') {
+      return await ensureDeliveredScratchCoupon(rest);
+    }
     return rest;
   }
   const store = readLocalStore();
@@ -1996,6 +2055,9 @@ async function updateOrderStatus(orderId, status) {
     order.broadcastAt = order.broadcastAt || new Date().toISOString();
   }
   writeLocalStore(store);
+  if (nextStatus === 'delivered') {
+    return await ensureDeliveredScratchCoupon(order);
+  }
   return order;
 }
 
@@ -2403,7 +2465,7 @@ async function verifyDropOtp(orderId, otpInput) {
       { $inc: { completedDeliveries: 1, totalEarned: fee } }
     );
     const { _id, ...rest } = res;
-    return rest;
+    return await ensureDeliveredScratchCoupon(rest);
   }
 
   const store = readLocalStore();
@@ -2417,7 +2479,7 @@ async function verifyDropOtp(orderId, otpInput) {
     r.totalEarned = Number(r.totalEarned || 0) + fee;
   }
   writeLocalStore(store);
-  return ord;
+  return await ensureDeliveredScratchCoupon(ord);
 }
 
 // ===== DAILY EXPENSES =====
@@ -2874,5 +2936,6 @@ module.exports = {
   getCouponByCode,
   markCouponScratched,
   evaluateCouponForCart,
-  calculateRiderDistanceFee
+  calculateRiderDistanceFee,
+  getCustomerOfferStatus
 };
