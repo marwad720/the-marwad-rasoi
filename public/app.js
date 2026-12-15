@@ -25,7 +25,8 @@
     capturedLng: null,
     appliedCoupon: null,
     isFirstOrder: true,
-    deliveredCoupons: []
+    deliveredCoupons: [],
+    isBulkOrder: false
   };
 
   // DOM refs
@@ -413,6 +414,7 @@
           <button type="button" data-mdec="${escapeHtml(item.id)}">−</button>
           <span>${item.qty}</span>
           <button type="button" data-madd="${escapeHtml(item.id)}">+</button>
+          ${state.isBulkOrder ? `<button type="button" data-madd5="${escapeHtml(item.id)}" style="background:#7e22ce;color:#fff;font-size:0.74rem;padding:0 7px;margin-left:4px;border-radius:6px;">+5</button>` : ''}
         </div>
       </div>
     `
@@ -421,6 +423,9 @@
 
     el.cartItemsList.querySelectorAll('[data-madd]').forEach((b) =>
       b.addEventListener('click', () => updateQty(b.dataset.madd, 1))
+    );
+    el.cartItemsList.querySelectorAll('[data-madd5]').forEach((b) =>
+      b.addEventListener('click', () => updateQty(b.dataset.madd5, 5))
     );
     el.cartItemsList.querySelectorAll('[data-mdec]').forEach((b) =>
       b.addEventListener('click', () => updateQty(b.dataset.mdec, -1))
@@ -462,6 +467,13 @@
       }
     }
     const grandTotal = Math.max(0, bill.subtotal + bill.deliveryFee - discount);
+    const bulkToggleBox = document.getElementById('bulkModeToggleBox');
+    const bulkScheduleBox = document.getElementById('bulkScheduleBox');
+    if (bulkToggleBox) bulkToggleBox.style.display = state.tableNo ? 'none' : 'grid';
+    if (bulkScheduleBox) bulkScheduleBox.style.display = !state.tableNo && state.isBulkOrder ? 'block' : 'none';
+
+    const advAmt = state.isBulkOrder ? Math.ceil(grandTotal * 0.8) : grandTotal;
+    const balAmt = state.isBulkOrder ? Math.max(0, grandTotal - advAmt) : 0;
 
     el.billSummary.innerHTML = `
       <div class="bill-row"><span>Item Subtotal</span><span>${formatMoney(bill.subtotal)}</span></div>
@@ -478,8 +490,52 @@
           : ''
       }
       <div class="bill-row total"><span>Grand Total</span><span>${formatMoney(grandTotal)}</span></div>
+      ${
+        state.isBulkOrder
+          ? `<div class="bill-row" style="color:#6b21a8;font-weight:900;background:#faf5ff;padding:8px 10px;border-radius:8px;margin-top:6px;">
+              <span>💳 80% Advance Payable Now</span>
+              <span>${formatMoney(advAmt)}</span>
+            </div>
+            <div class="bill-row" style="color:var(--text-muted);font-size:0.84rem;padding:4px 10px 0;">
+              <span>💵 20% Balance on Delivery</span>
+              <span>${formatMoney(balAmt)}</span>
+            </div>`
+          : ''
+      }
     `;
   }
+
+  function formatLocalDatetimeInput(date) {
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  }
+
+  function setBulkOrderMode(enabled) {
+    state.isBulkOrder = Boolean(enabled);
+    const regBtn = document.getElementById('modeRegularBtn');
+    const bulkBtn = document.getElementById('modeBulkBtn');
+    const dtInp = document.getElementById('bulkDeliveryTime');
+    if (regBtn && bulkBtn) {
+      regBtn.className = state.isBulkOrder ? 'btn-secondary' : 'btn-primary';
+      bulkBtn.className = state.isBulkOrder ? 'btn-primary' : 'btn-secondary';
+    }
+    if (dtInp) {
+      const minDate = new Date(Date.now() + 4 * 60 * 60 * 1000 + 5 * 60 * 1000);
+      dtInp.min = formatLocalDatetimeInput(new Date(Date.now() + 4 * 60 * 60 * 1000));
+      if (state.isBulkOrder && !dtInp.value) {
+        dtInp.value = formatLocalDatetimeInput(minDate);
+      }
+    }
+    if (el.placeOrderBtn) {
+      el.placeOrderBtn.textContent = state.isBulkOrder
+        ? '🎉 Confirm Bulk Booking (80% Advance)'
+        : '💬 Place Order via WhatsApp';
+    }
+    renderCheckoutCart();
+  }
+
+  document.getElementById('modeRegularBtn')?.addEventListener('click', () => setBulkOrderMode(false));
+  document.getElementById('modeBulkBtn')?.addEventListener('click', () => setBulkOrderMode(true));
 
   function renderCustomerRewardBar() {
     const bar = document.getElementById('customerRewardBar');
@@ -633,6 +689,14 @@
       lines.push(`🎁 Discount (${order.appliedCoupon.code}): −${formatMoney(order.discount)}`);
     }
     lines.push(`💰 *GRAND TOTAL: ${formatMoney(order.total)}*`);
+    if (order.isBulkOrder) {
+      lines.unshift(`🎉 *BULK / PARTY PRE-BOOKING*`);
+      if (order.scheduledDeliveryAt) {
+        lines.push(`📅 *Required Delivery Time:* ${new Date(order.scheduledDeliveryAt).toLocaleString('en-IN')}`);
+      }
+      lines.push(`💳 *80% Advance Payable Now:* ${formatMoney(order.advanceAmount)}`);
+      lines.push(`💵 *20% Balance on Delivery:* ${formatMoney(order.balanceAmount)}`);
+    }
     lines.push(``);
     lines.push(`👤 *CUSTOMER DETAILS:*`);
     lines.push(`• *Name:* ${order.customer.name}`);
@@ -757,9 +821,26 @@
 
     saveCustomerLocally();
 
+    let scheduledDeliveryAt = '';
+    if (!state.tableNo && state.isBulkOrder) {
+      const dtVal = document.getElementById('bulkDeliveryTime')?.value || '';
+      const dt = new Date(dtVal);
+      if (!dtVal || Number.isNaN(dt.getTime())) {
+        alert('Please select your Required Delivery Date & Time for bulk booking.');
+        return;
+      }
+      if (dt.getTime() < Date.now() + 4 * 60 * 60 * 1000 - 60 * 1000) {
+        alert('Bulk orders must be booked at least 4 hours before the required delivery time.');
+        return;
+      }
+      scheduledDeliveryAt = dt.toISOString();
+    }
+
     const payload = {
       items: bill.items.map((i) => ({ id: i.id, name: i.name, category: i.category, price: i.price, qty: i.qty })),
       couponCode: state.appliedCoupon ? state.appliedCoupon.code : '',
+      isBulkOrder: !state.tableNo && state.isBulkOrder,
+      scheduledDeliveryAt,
       customer: {
         name: el.custName.value.trim(),
         phone: el.custPhone.value.trim(),
@@ -827,9 +908,14 @@
       // Refresh customer offer status (1st order now used)
       refreshCustomerOfferStatus(payload.customer.phone);
 
+      const payNowAmount = order.isBulkOrder ? Number(order.advanceAmount || order.total) : Number(order.total);
       el.confirmedOrderId.textContent = order.id;
       const amtEl = document.getElementById('confirmedOrderAmount');
-      if (amtEl) amtEl.textContent = formatMoney(order.total);
+      if (amtEl) {
+        amtEl.textContent = order.isBulkOrder
+          ? `${formatMoney(payNowAmount)} (80% Advance of ${formatMoney(order.total)})`
+          : formatMoney(order.total);
+      }
 
       const qrBox = document.getElementById('autoPayQrBox');
       const qrHolder = document.getElementById('autoPayQrHolder');
@@ -876,7 +962,11 @@
         const parts = [];
         if (payQrName) parts.push(`<strong>${escapeHtml(payQrName)}</strong>`);
         if (upiId) parts.push(`UPI: <code>${escapeHtml(upiId)}</code>`);
-        parts.push(`Amount to Pay: <strong>${formatMoney(order.total)}</strong>`);
+        parts.push(
+          order.isBulkOrder
+            ? `80% Advance to Pay Now: <strong>${formatMoney(payNowAmount)}</strong> (Balance ${formatMoney(order.balanceAmount)} on delivery)`
+            : `Amount to Pay: <strong>${formatMoney(order.total)}</strong>`
+        );
         upiTextEl.innerHTML =
           parts.join(' • ') +
           (payQrNote ? `<div style="font-size:0.76rem;color:var(--text-muted);font-weight:500;margin-top:4px;">${escapeHtml(payQrNote)}</div>` : '');

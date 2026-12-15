@@ -638,7 +638,13 @@
     lastRenderedDateKey = todayKey;
     const todayOrders = currentOrders.filter((o) => {
       const orderDay = o.dateKey || getISTDateKey(o.createdAt);
-      return orderDay === todayKey;
+      if (orderDay === todayKey) return true;
+      // Keep upcoming Bulk / Party Pre-Bookings visible until their scheduled delivery date passes!
+      if (o.isBulkOrder && o.scheduledDeliveryAt && o.status !== 'delivered' && o.status !== 'cancelled') {
+        const schedDay = getISTDateKey(o.scheduledDeliveryAt);
+        if (schedDay >= todayKey) return true;
+      }
+      return false;
     });
 
     // 1. Live Multi-Rider Tracking Strip (track 5-10 active riders at a glance!)
@@ -820,6 +826,19 @@
               ${
                 !isDineIn
                   ? `<div style="grid-column:1 / -1;"><strong>🗺️ Location:</strong> ${locHtml}</div>`
+                  : ''
+              }
+              ${
+                order.isBulkOrder
+                  ? `<div style="grid-column:1 / -1;background:#faf5ff;border:1.5px solid #a855f7;border-radius:10px;padding:9px 12px;color:#581c87;margin-bottom:4px;">
+                      <div style="font-weight:900;font-size:0.86rem;">🎉 BULK / PARTY PRE-BOOKING</div>
+                      <div style="font-size:0.82rem;margin-top:3px;">
+                        <strong>📅 Required Delivery:</strong> ${order.scheduledDeliveryAt ? new Date(order.scheduledDeliveryAt).toLocaleString('en-IN') : 'Scheduled'}
+                      </div>
+                      <div style="font-size:0.82rem;margin-top:2px;">
+                        <strong>💳 80% Advance:</strong> ${formatMoney(order.advanceAmount)} &nbsp;•&nbsp; <strong>💵 20% Balance on Delivery:</strong> ${formatMoney(order.balanceAmount)}
+                      </div>
+                    </div>`
                   : ''
               }
               ${

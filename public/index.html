@@ -103,6 +103,31 @@
         <button id="closeModalBtn" class="btn-close" aria-label="Close">✕</button>
       </div>
       <div class="modal-body" id="checkoutStep">
+        <!-- Order Type Switch: Regular Instant Delivery vs Bulk / Party Pre-Booking (4+ Hrs Advance, 80% Advance) -->
+        <div id="bulkModeToggleBox" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px;">
+          <button type="button" id="modeRegularBtn" class="btn-primary" style="padding:9px 10px;font-size:0.82rem;font-weight:800;">
+            🛵 Instant Delivery
+          </button>
+          <button type="button" id="modeBulkBtn" class="btn-secondary" style="padding:9px 10px;font-size:0.82rem;font-weight:800;">
+            🎉 Bulk / Party Order
+          </button>
+        </div>
+
+        <!-- Bulk Party Delivery Time & 80% Advance Rules Box -->
+        <div id="bulkScheduleBox" style="display:none;background:#faf5ff;border:2px solid #a855f7;border-radius:12px;padding:12px;margin-bottom:12px;">
+          <div style="font-size:0.82rem;font-weight:900;color:#6b21a8;margin-bottom:6px;">
+            🎉 Bulk / Party Pre-Booking (Christmas, New Year &amp; Events)
+          </div>
+          <div class="form-group" style="margin-bottom:8px;">
+            <label for="bulkDeliveryTime" style="color:#581c87;">📅 Required Delivery Date &amp; Time (Min 4 hrs from now) *</label>
+            <input type="datetime-local" id="bulkDeliveryTime" style="font-weight:700;border-color:#c084fc;" />
+          </div>
+          <div style="font-size:0.75rem;color:#6b21a8;line-height:1.45;">
+            • <strong>4-Hour Rule:</strong> Booking must be placed at least <strong>4 hours</strong> before delivery.<br/>
+            • <strong>80% Advance:</strong> Pay <strong>80% of total bill</strong> now to confirm booking; pay remaining <strong>20% on delivery</strong>.
+          </div>
+        </div>
+
         <div id="cartItemsList"></div>
 
         <!-- Scratch Card Coupon Apply Box (Online Delivery Only, Excludes Mutton, Min ₹499) -->
