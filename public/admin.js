@@ -2880,7 +2880,7 @@
     const badge = (document.getElementById('bcPosterBadge')?.value || tpl.badge).trim();
     const sub = (document.getElementById('bcPosterSub')?.value || tpl.sub).trim();
     const hours = currentSettings.openHours || '11:00 AM – 11:30 PM';
-    const phone = currentSettings.whatsappNumber || '919782221797';
+    const phone = currentSettings.whatsappNumber || '919602755557';
     const addr = currentSettings.restaurantAddress || 'Vaishali Nagar, Jaipur';
 
     // Background gradient
