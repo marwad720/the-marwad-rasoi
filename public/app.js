@@ -182,21 +182,42 @@
     });
   }
 
+  const TAB_SPECIAL = '⭐ Special Dishes';
+  const TAB_BULK = '🎉 Bulk Order';
+
+  function isSpecialDish(item) {
+    if (item.bestseller) return true;
+    const cat = String(item.category || '').toLowerCase();
+    const nm = String(item.name || '').toLowerCase();
+    return cat.includes('special') || nm.includes('special');
+  }
+
   function renderCategories() {
-    const cats = ['All', ...getOrderedCategories(state.menu)];
+    const specialTabs = state.tableNo ? ['All', TAB_SPECIAL] : ['All', TAB_SPECIAL, TAB_BULK];
+    const cats = [...specialTabs, ...getOrderedCategories(state.menu)];
     el.categoryPills.innerHTML = cats
-      .map(
-        (cat) => `
-      <button type="button" class="cat-pill ${state.activeCategory === cat ? 'active' : ''}" data-cat="${escapeHtml(cat)}">
+      .map((cat) => {
+        const isAct = state.activeCategory === cat;
+        let extraStyle = '';
+        if (!isAct && cat === TAB_SPECIAL) {
+          extraStyle = 'border-color:#d4a02a;background:#fffbeb;color:#92400e;font-weight:800;';
+        } else if (!isAct && cat === TAB_BULK) {
+          extraStyle = 'border-color:#a855f7;background:#faf5ff;color:#6b21a8;font-weight:800;';
+        }
+        return `
+      <button type="button" class="cat-pill ${isAct ? 'active' : ''}" data-cat="${escapeHtml(cat)}" style="${extraStyle}">
         ${escapeHtml(cat)}
       </button>
-    `
-      )
+    `;
+      })
       .join('');
 
     el.categoryPills.querySelectorAll('.cat-pill').forEach((btn) => {
       btn.addEventListener('click', () => {
         state.activeCategory = btn.dataset.cat;
+        if (state.activeCategory === TAB_BULK) {
+          setBulkOrderMode(true);
+        }
         renderCategories();
         renderMenu();
       });
@@ -211,8 +232,19 @@
     }
     el.menuContainer.style.display = '';
     const q = state.searchQuery.trim().toLowerCase();
-    const filtered = state.menu.filter((item) => {
-      if (state.activeCategory !== 'All' && item.category !== state.activeCategory) return false;
+    const isSpecialTab = state.activeCategory === TAB_SPECIAL;
+    const isBulkTab = state.activeCategory === TAB_BULK;
+
+    let specialItems = state.menu.filter(isSpecialDish);
+    if (specialItems.length === 0) {
+      specialItems = state.menu.filter((i) =>
+        /shahi paneer|dal baati|dal makhani|butter chicken|biryani|paneer tikka|kadhai|mutton/i.test(i.name || '')
+      );
+    }
+
+    const sourceList = isSpecialTab ? specialItems : state.menu;
+    const filtered = sourceList.filter((item) => {
+      if (!isSpecialTab && !isBulkTab && state.activeCategory !== 'All' && item.category !== state.activeCategory) return false;
       if (state.vegOnly && !item.isVeg) return false;
       if (q && !item.name.toLowerCase().includes(q) && !item.description.toLowerCase().includes(q)) return false;
       return true;
@@ -273,6 +305,23 @@
     }
 
     let html = '';
+    if (isBulkTab) {
+      html += `
+        <div class="card" style="background:linear-gradient(135deg,#faf5ff,#f3e8ff);border:2px solid #a855f7;color:#581c87;margin-bottom:14px;padding:14px 16px;">
+          <div style="font-size:1rem;font-weight:900;margin-bottom:4px;">🎉 Bulk / Party Pre-Booking (Christmas, New Year &amp; Events)</div>
+          <div style="font-size:0.82rem;line-height:1.45;">
+            Add dishes &amp; quantities below (use <strong>+5</strong> for fast bulk entry), then open Cart to choose your <strong>Required Delivery Date &amp; Time</strong>.<br/>
+            • <strong>⏰ 4+ Hours Advance</strong> required &nbsp;•&nbsp; <strong>💳 80% Advance</strong> to confirm (20% on delivery) &nbsp;•&nbsp; <strong>🛵 FREE Delivery</strong>
+          </div>
+        </div>`;
+    } else if (isSpecialTab) {
+      html += `
+        <div class="card" style="background:linear-gradient(135deg,#fffbeb,#fef3c7);border:2px solid #d4a02a;color:#78350f;margin-bottom:14px;padding:12px 16px;">
+          <div style="font-size:0.96rem;font-weight:900;">⭐ Chef's Royal Special Dishes &amp; Bestsellers</div>
+          <div style="font-size:0.8rem;margin-top:2px;">Our most-loved Veg &amp; Non-Veg signature dishes at THE MARWAR RASOI!</div>
+        </div>`;
+    }
+
     for (const [cat, items] of grouped.entries()) {
       const entries = buildDisplayEntries(items);
       html += `
@@ -289,6 +338,9 @@
     // Bind add / qty buttons
     el.menuContainer.querySelectorAll('[data-add]').forEach((btn) => {
       btn.addEventListener('click', () => updateQty(btn.dataset.add, 1));
+    });
+    el.menuContainer.querySelectorAll('[data-add5]').forEach((btn) => {
+      btn.addEventListener('click', () => updateQty(btn.dataset.add5, 5));
     });
     el.menuContainer.querySelectorAll('[data-dec]').forEach((btn) => {
       btn.addEventListener('click', () => updateQty(btn.dataset.dec, -1));
@@ -314,14 +366,21 @@
     if (!item.available) {
       return `<span style="font-size:0.76rem;color:var(--nonveg);font-weight:700;">Sold Out</span>`;
     }
+    const bulkPlus5 =
+      state.activeCategory === TAB_BULK
+        ? `<button type="button" data-add5="${escapeHtml(item.id)}" style="background:#7e22ce;color:#fff;border:none;border-radius:7px;padding:4px 7px;font-size:0.72rem;font-weight:800;cursor:pointer;margin-left:4px;">+5</button>`
+        : '';
     if (qty === 0) {
-      return `<button type="button" class="btn-add ${compact ? 'btn-add-sm' : ''}" data-add="${escapeHtml(item.id)}">+ ADD</button>`;
+      return `<div style="display:inline-flex;align-items:center;"><button type="button" class="btn-add ${compact ? 'btn-add-sm' : ''}" data-add="${escapeHtml(item.id)}">+ ADD</button>${bulkPlus5}</div>`;
     }
     return `
-      <div class="qty-stepper ${compact ? 'qty-stepper-sm' : ''}">
-        <button type="button" data-dec="${escapeHtml(item.id)}">−</button>
-        <span>${qty}</span>
-        <button type="button" data-add="${escapeHtml(item.id)}">+</button>
+      <div style="display:inline-flex;align-items:center;">
+        <div class="qty-stepper ${compact ? 'qty-stepper-sm' : ''}">
+          <button type="button" data-dec="${escapeHtml(item.id)}">−</button>
+          <span>${qty}</span>
+          <button type="button" data-add="${escapeHtml(item.id)}">+</button>
+        </div>
+        ${bulkPlus5}
       </div>`;
   }
 
