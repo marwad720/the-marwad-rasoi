@@ -310,7 +310,9 @@ const server = http.createServer(async (req, res) => {
         order = await db.createOrder({
           items: body.items,
           customer: body.customer,
-          couponCode: body.couponCode || ''
+          couponCode: body.couponCode || '',
+          isBulkOrder: Boolean(body.isBulkOrder),
+          scheduledDeliveryAt: body.scheduledDeliveryAt || ''
         });
       } catch (err) {
         return sendJson(res, 400, { error: err.message || 'Could not place order' });

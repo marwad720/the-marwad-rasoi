@@ -1845,9 +1845,25 @@ async function getCustomerOfferStatus(phone) {
 }
 
 // ===== ORDERS + CUSTOMER RECORDING =====
-async function createOrder({ items, customer, orderType = 'delivery', tableNo = '', couponCode = '' }) {
+async function createOrder({ items, customer, orderType = 'delivery', tableNo = '', couponCode = '', isBulkOrder = false, scheduledDeliveryAt = '' }) {
   const settings = await getSettings();
   const isDineIn = orderType === 'dine_in' || Boolean(tableNo);
+  const bulk = !isDineIn && (Boolean(isBulkOrder) || orderType === 'bulk');
+
+  // Strict 4-hour minimum advance rule for Bulk / Party bookings
+  let scheduledIso = '';
+  if (bulk) {
+    const dt = new Date(scheduledDeliveryAt);
+    if (!scheduledDeliveryAt || Number.isNaN(dt.getTime())) {
+      throw new Error('Please select a valid Required Delivery Date & Time for bulk orders.');
+    }
+    const minAllowedMs = Date.now() + 4 * 60 * 60 * 1000 - 60 * 1000; // 4 hours (1 min clock grace)
+    if (dt.getTime() < minAllowedMs) {
+      throw new Error('Bulk orders must be booked at least 4 hours before the required delivery time.');
+    }
+    scheduledIso = dt.toISOString();
+  }
+
   const subtotal = items.reduce((sum, i) => sum + Number(i.price) * Number(i.qty), 0);
   // Customer always gets FREE Delivery; rider payout is calculated by distance (<1km ₹20, 1-2km ₹40, >2km ₹60)
   const deliveryFee = 0;
@@ -1898,6 +1914,8 @@ async function createOrder({ items, customer, orderType = 'delivery', tableNo = 
   }
 
   const total = Math.max(0, subtotal + deliveryFee - discount);
+  const advanceAmount = bulk ? Math.ceil(total * 0.8) : total;
+  const balanceAmount = bulk ? Math.max(0, total - advanceAmount) : 0;
   const nowIso = new Date().toISOString();
   const dateKey = getISTDateKey(nowIso);
   const phoneNormalized = normalizePhone(customer.phone);
@@ -1918,8 +1936,13 @@ async function createOrder({ items, customer, orderType = 'delivery', tableNo = 
   }
 
   const order = {
-    id: `ORD-${orderNum}`,
-    orderType: isDineIn ? 'dine_in' : 'delivery',
+    id: `${bulk ? 'BLK' : 'ORD'}-${orderNum}`,
+    orderType: isDineIn ? 'dine_in' : bulk ? 'bulk' : 'delivery',
+    isBulkOrder: bulk,
+    scheduledDeliveryAt: scheduledIso || null,
+    advancePercent: bulk ? 80 : 100,
+    advanceAmount,
+    balanceAmount,
     tableNo: tableNo ? String(tableNo) : '',
     createdAt: nowIso,
     dateKey,
