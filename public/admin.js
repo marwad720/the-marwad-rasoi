@@ -2400,7 +2400,39 @@
       if (c && String(c).trim()) set.add(String(c).trim());
     });
     if (set.size === 0) set.add('Main Course');
-    return Array.from(set);
+    const all = Array.from(set);
+    const savedOrder = Array.isArray(currentSettings.categoryOrder) ? currentSettings.categoryOrder : [];
+    if (savedOrder.length === 0) return all;
+    const rank = new Map(savedOrder.map((c, idx) => [c, idx]));
+    return all.sort((a, b) => {
+      const ra = rank.has(a) ? rank.get(a) : 9999;
+      const rb = rank.has(b) ? rank.get(b) : 9999;
+      if (ra !== rb) return ra - rb;
+      return 0;
+    });
+  }
+
+  async function moveMenuCategory(catName, direction) {
+    const ordered = getAllMenuCategories();
+    const idx = ordered.indexOf(catName);
+    const nextIdx = idx + direction;
+    if (idx < 0 || nextIdx < 0 || nextIdx >= ordered.length) return;
+    const tmp = ordered[idx];
+    ordered[idx] = ordered[nextIdx];
+    ordered[nextIdx] = tmp;
+    currentSettings.categoryOrder = ordered;
+    renderAdminMenu();
+    renderTables();
+    try {
+      const res = await api('/api/settings', {
+        method: 'PUT',
+        body: JSON.stringify({ categoryOrder: ordered })
+      });
+      currentSettings = res.settings;
+      showToast(`Moved "${catName}" ${direction < 0 ? 'earlier' : 'later'} in menu!`);
+    } catch (err) {
+      alert(err.message);
+    }
   }
 
   function syncMenuCategoryControls(preferSelect) {
@@ -2415,16 +2447,25 @@
     const chipsWrap = document.getElementById('menuCategoriesChips');
     if (chipsWrap) {
       chipsWrap.innerHTML = allCats
-        .map((c) => {
+        .map((c, idx) => {
           const itemCount = currentMenu.filter((m) => m.category === c).length;
-          return `<span style="display:inline-flex;align-items:center;gap:4px;background:#fff;border:1px solid var(--border);border-radius:999px;padding:3px 6px 3px 10px;font-size:0.78rem;">
-            <button type="button" data-pick-cat="${escapeHtml(c)}" style="background:none;border:none;padding:2px 0;font-weight:700;color:var(--text);cursor:pointer;">
+          return `<span style="display:inline-flex;align-items:center;gap:4px;background:#fff;border:1px solid var(--border);border-radius:999px;padding:3px 6px 3px 8px;font-size:0.78rem;">
+            <span style="font-size:0.7rem;color:var(--text-muted);font-weight:800;">${idx + 1}.</span>
+            <button type="button" data-pick-cat="${escapeHtml(c)}" style="background:none;border:none;padding:2px 2px;font-weight:700;color:var(--text);cursor:pointer;">
               ${escapeHtml(c)} <span style="opacity:0.65;">(${itemCount})</span>
             </button>
+            <button type="button" data-move-cat-up="${escapeHtml(c)}" title="Move earlier" ${idx === 0 ? 'disabled style="opacity:0.3;background:#f1f5f9;border:none;border-radius:50%;width:20px;height:20px;font-size:0.68rem;cursor:default;"' : 'style="background:#f1f5f9;color:#334155;border:none;border-radius:50%;width:20px;height:20px;font-size:0.68rem;font-weight:900;cursor:pointer;"'}>◀</button>
+            <button type="button" data-move-cat-dn="${escapeHtml(c)}" title="Move later" ${idx === allCats.length - 1 ? 'disabled style="opacity:0.3;background:#f1f5f9;border:none;border-radius:50%;width:20px;height:20px;font-size:0.68rem;cursor:default;"' : 'style="background:#f1f5f9;color:#334155;border:none;border-radius:50%;width:20px;height:20px;font-size:0.68rem;font-weight:900;cursor:pointer;"'}>▶</button>
             <button type="button" data-del-cat="${escapeHtml(c)}" title="Delete category ${escapeHtml(c)}" style="background:#fee2e2;color:#b91c1c;border:none;border-radius:50%;width:20px;height:20px;line-height:18px;font-size:0.72rem;font-weight:900;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;">✕</button>
           </span>`;
         })
         .join('');
+      chipsWrap.querySelectorAll('[data-move-cat-up]').forEach((btn) => {
+        btn.addEventListener('click', () => moveMenuCategory(btn.dataset.moveCatUp, -1));
+      });
+      chipsWrap.querySelectorAll('[data-move-cat-dn]').forEach((btn) => {
+        btn.addEventListener('click', () => moveMenuCategory(btn.dataset.moveCatDn, 1));
+      });
       chipsWrap.querySelectorAll('[data-pick-cat]').forEach((btn) => {
         btn.addEventListener('click', () => {
           const c = btn.dataset.pickCat;

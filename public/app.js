@@ -170,8 +170,20 @@
     }
   }
 
+  function getOrderedCategories(itemsList) {
+    const rawCats = [...new Set((itemsList || state.menu).map((m) => m.category))];
+    const savedOrder = Array.isArray(state.settings.categoryOrder) ? state.settings.categoryOrder : [];
+    if (savedOrder.length === 0) return rawCats;
+    const rank = new Map(savedOrder.map((c, idx) => [c, idx]));
+    return rawCats.sort((a, b) => {
+      const ra = rank.has(a) ? rank.get(a) : 9999;
+      const rb = rank.has(b) ? rank.get(b) : 9999;
+      return ra - rb;
+    });
+  }
+
   function renderCategories() {
-    const cats = ['All', ...new Set(state.menu.map((m) => m.category))];
+    const cats = ['All', ...getOrderedCategories(state.menu)];
     el.categoryPills.innerHTML = cats
       .map(
         (cat) => `
@@ -215,8 +227,9 @@
       return;
     }
 
-    // Group by category, then pair "(Half)" & "(Full)" variants into single clean cards
-    const grouped = new Map();
+    // Group by category in Owner's custom category order, then pair "(Half)" & "(Full)" variants into single clean cards
+    const orderedCats = getOrderedCategories(filtered);
+    const grouped = new Map(orderedCats.map((c) => [c, []]));
     for (const item of filtered) {
       if (!grouped.has(item.category)) grouped.set(item.category, []);
       grouped.get(item.category).push(item);
