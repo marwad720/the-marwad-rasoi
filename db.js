@@ -1588,7 +1588,7 @@ function isMuttonItem(item, menuLookup) {
 
 function pickWeightedScratchReward(minOrder) {
   const r = Math.random() * 100;
-  if (r < 50) {
+  if (r < 45) {
     return {
       type: 'flat',
       value: 50,
@@ -1597,13 +1597,13 @@ function pickWeightedScratchReward(minOrder) {
       subtitle: `Flat ₹50 OFF on non-Mutton items (Min order ₹${minOrder})`
     };
   }
-  if (r < 80) {
+  if (r < 75) {
     return {
-      type: 'free_delivery',
-      value: 50,
-      maxDiscount: 50,
-      title: 'FREE DELIVERY',
-      subtitle: `FREE Home Delivery on your next order (Min ₹${minOrder}, excl. Mutton)`
+      type: 'flat',
+      value: 75,
+      maxDiscount: 75,
+      title: '₹75 OFF',
+      subtitle: `Flat ₹75 OFF on non-Mutton items (Min order ₹${minOrder})`
     };
   }
   if (r < 95) {
