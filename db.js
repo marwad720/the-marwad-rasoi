@@ -9,7 +9,7 @@ const DEFAULT_STORE = {
   settings: {
     restaurantName: 'THE MARWAD RASOI',
     tagline: 'Veg & Non-Veg Restaurant and Cafe • Authentic Taste • Royal Experience',
-    whatsappNumber: '919782221797',
+    whatsappNumber: '919602755557',
     currency: '₹',
     upiId: 'vijay.singh725@ybl',
     paymentQrDataUrl: '',
