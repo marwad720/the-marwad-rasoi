@@ -26,6 +26,7 @@ const DEFAULT_STORE = {
     scratchCouponsEnabled: true,
     scratchMinOrder: 499,
     scratchExpiryDays: 10,
+    categoryOrder: [],
     publicMenuUrl: '',
     isOnline: true
   },

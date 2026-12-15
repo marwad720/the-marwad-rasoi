@@ -171,6 +171,7 @@ const server = http.createServer(async (req, res) => {
         'scratchCouponsEnabled',
         'scratchMinOrder',
         'scratchExpiryDays',
+        'categoryOrder',
         'publicMenuUrl',
         'isOnline'
       ];
