@@ -922,15 +922,26 @@
       });
     });
 
+    container.querySelectorAll('[data-goto-riders]').forEach((btn) => {
+      btn.addEventListener('click', () => openAdminSection('riders', true));
+    });
+
     container.querySelectorAll('[data-broadcast-btn]').forEach((btn) => {
       btn.addEventListener('click', async () => {
         const orderId = btn.dataset.broadcastBtn;
+        const activeCount = currentRiders.filter((r) => r.active !== false).length;
+        if (activeCount === 0) {
+          if (confirm('No delivery riders are registered yet.\n\nTap OK to open Rider Registration and add your riders now!')) {
+            openAdminSection('riders', true);
+          }
+          return;
+        }
         try {
           const res = await api(`/api/orders/${encodeURIComponent(orderId)}/broadcast-riders`, { method: 'POST' });
           const idx = currentOrders.findIndex((o) => o.id === orderId);
           if (idx >= 0) currentOrders[idx] = res.order;
           renderOrders();
-          showToast(`📢 Alert sent to all active riders for ${orderId}! First to accept gets the ride.`);
+          showToast(`📢 Food Ready Alert sent to all ${activeCount} registered rider(s) for ${orderId}! First to accept gets the ride.`);
         } catch (err) {
           alert(err.message);
         }
@@ -1069,35 +1080,44 @@
     const baseUrl = (currentSettings.publicMenuUrl || location.origin).replace(/\/+$/, '');
 
     if (!deliv) {
-      if (activeRiders.length === 0) {
-        return `
-          <div style="background:#fff7ed;border:1px dashed #fb923c;border-radius:10px;padding:10px 12px;margin-bottom:12px;font-size:0.84rem;color:#9a3412;">
-            🛵 <strong>No Riders Added Yet:</strong> Go to the <strong>🛵 Riders</strong> tab to add a delivery rider.
-          </div>`;
-      }
+      const isPreparing = order.status === 'preparing';
+      const isBroadcasting = Boolean(order.riderBroadcast || order.status === 'paid' || order.status === 'preparing');
       const opts = activeRiders
         .map((r) => `<option value="${escapeHtml(r.id)}">${escapeHtml(r.name)} (${escapeHtml(r.phone)} • ${formatMoney(r.feePerDelivery)}/del)</option>`)
         .join('');
-      const isBroadcasting = Boolean(order.riderBroadcast || order.status === 'paid' || order.status === 'preparing');
+
       return `
-        <div style="background:#f8fafc;border:1px solid var(--border);border-radius:10px;padding:10px 12px;margin-bottom:12px;">
+        <div style="background:${isPreparing ? '#fff7ed' : '#f8fafc'};border:${isPreparing ? '1.5px solid #fb923c' : '1px solid var(--border)'};border-radius:10px;padding:11px 12px;margin-bottom:12px;">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
-            <div style="font-size:0.82rem;font-weight:800;">
-              ${isBroadcasting ? '📢 <span style="color:#c2410c;">Alerting All Riders — First to Accept Gets Ride!</span>' : '🛵 Dispatch to Delivery Riders'}
+            <div style="font-size:0.83rem;font-weight:800;color:${isPreparing ? '#9a3412' : 'var(--text)'};">
+              ${
+                activeRiders.length === 0
+                  ? '🛵 Dispatch to Delivery Riders (0 riders registered yet)'
+                  : isBroadcasting
+                    ? `📢 <span style="color:#c2410c;">Order Ready / Alerting All ${activeRiders.length} Registered Rider(s) — First to Accept Gets Ride!</span>`
+                    : `🛵 Dispatch to All ${activeRiders.length} Registered Delivery Riders`
+              }
             </div>
-            <button type="button" class="btn-primary" style="padding:6px 12px;font-size:0.8rem;" data-broadcast-btn="${escapeHtml(order.id)}">
-              📢 ${isBroadcasting ? 'Re-Alert All Riders' : 'Alert All Riders'}
+            <button type="button" class="btn-primary" style="padding:8px 14px;font-size:0.82rem;font-weight:800;" data-broadcast-btn="${escapeHtml(order.id)}">
+              📢 ${isPreparing ? 'Send Alert to All Riders' : isBroadcasting ? 'Re-Alert All Riders' : 'Alert All Riders'} (${activeRiders.length})
             </button>
           </div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <select data-rider-select="${escapeHtml(order.id)}" style="flex:1;min-width:170px;padding:7px 10px;font-size:0.84rem;">
-              <option value="">-- Or Manually Assign Rider --</option>
-              ${opts}
-            </select>
-            <button type="button" class="btn-secondary" style="padding:7px 12px;font-size:0.82rem;" data-assign-btn="${escapeHtml(order.id)}">
-              Assign
-            </button>
-          </div>
+          ${
+            activeRiders.length === 0
+              ? `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:0.8rem;color:#9a3412;">
+                  <span>Add your delivery riders under <strong>📊 Report → 🛵 Rider Registration</strong> so they receive live alerts.</span>
+                  <button type="button" class="btn-secondary" style="padding:5px 10px;font-size:0.78rem;" data-goto-riders="1">➕ Register Rider →</button>
+                </div>`
+              : `<div style="display:flex;gap:8px;flex-wrap:wrap;">
+                  <select data-rider-select="${escapeHtml(order.id)}" style="flex:1;min-width:170px;padding:7px 10px;font-size:0.84rem;">
+                    <option value="">-- Or Manually Assign Specific Rider --</option>
+                    ${opts}
+                  </select>
+                  <button type="button" class="btn-secondary" style="padding:7px 12px;font-size:0.82rem;" data-assign-btn="${escapeHtml(order.id)}">
+                    Assign
+                  </button>
+                </div>`
+          }
         </div>`;
     }
 
