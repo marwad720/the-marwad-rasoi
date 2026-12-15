@@ -23,7 +23,9 @@
     searchQuery: '',
     capturedLat: null,
     capturedLng: null,
-    appliedCoupon: null
+    appliedCoupon: null,
+    isFirstOrder: true,
+    deliveredCoupons: []
   };
 
   // DOM refs
@@ -439,19 +441,38 @@
       couponInput.value = couponParam;
     }
 
-    const discount = !state.tableNo && state.appliedCoupon ? Number(state.appliedCoupon.discount || 0) : 0;
+    let discount = 0;
+    let discountLabel = '';
+    if (!state.tableNo && state.appliedCoupon) {
+      discount = Number(state.appliedCoupon.discount || 0);
+      discountLabel = `🎁 Coupon (${escapeHtml(state.appliedCoupon.code)} • excl. Mutton)`;
+    } else if (!state.tableNo && !state.staticMode && state.isFirstOrder) {
+      // Automatic 25% OFF for every 1st-time customer (excl. Mutton items)
+      let eligibleSub = 0;
+      bill.items.forEach((i) => {
+        const nm = String(i.name || '').toLowerCase();
+        const ct = String(i.category || '').toLowerCase();
+        if (!nm.includes('mutton') && !ct.includes('mutton')) {
+          eligibleSub += Number(i.price || 0) * Number(i.qty || 0);
+        }
+      });
+      if (eligibleSub > 0) {
+        discount = Math.round(eligibleSub * 0.25);
+        discountLabel = `🎉 1st Order Welcome Offer (25% OFF • excl. Mutton)`;
+      }
+    }
     const grandTotal = Math.max(0, bill.subtotal + bill.deliveryFee - discount);
 
     el.billSummary.innerHTML = `
       <div class="bill-row"><span>Item Subtotal</span><span>${formatMoney(bill.subtotal)}</span></div>
       <div class="bill-row">
-        <span>Delivery Charge ${freeAbove > 0 ? `(Free above ${formatMoney(freeAbove)})` : ''}</span>
+        <span>Delivery Charge</span>
         <span>${feeLabel}</span>
       </div>
       ${
         discount > 0
           ? `<div class="bill-row" style="color:#15803d;font-weight:700;">
-              <span>🎁 Coupon (${escapeHtml(state.appliedCoupon.code)} • excl. Mutton)</span>
+              <span>${discountLabel}</span>
               <span>−${formatMoney(discount)}</span>
             </div>`
           : ''
@@ -459,6 +480,71 @@
       <div class="bill-row total"><span>Grand Total</span><span>${formatMoney(grandTotal)}</span></div>
     `;
   }
+
+  function renderCustomerRewardBar() {
+    const bar = document.getElementById('customerRewardBar');
+    if (!bar) return;
+    if (state.tableNo || state.staticMode || state.settings.isOnline === false) {
+      bar.style.display = 'none';
+      return;
+    }
+    if (state.deliveredCoupons && state.deliveredCoupons.length > 0) {
+      const c = state.deliveredCoupons[0];
+      const url = `./scratch.html?code=${encodeURIComponent(c.code)}`;
+      bar.style.display = 'block';
+      bar.innerHTML = `
+        <div class="card" style="background:linear-gradient(135deg,#24160c,#3b2210);border:2px solid #f5b041;color:#fff;margin-bottom:0;padding:12px 14px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+          <div>
+            <div style="font-size:0.86rem;font-weight:900;color:#fde68a;">🎁 Your Scratch Card Coupon is Ready! (${escapeHtml(c.code)})</div>
+            <div style="font-size:0.76rem;color:#e7d5bc;margin-top:2px;">Unlocked from your delivered order • Valid on ₹${c.minOrder || 499}+ (excl. Mutton)</div>
+          </div>
+          <a href="${url}" class="btn-primary" style="background:linear-gradient(135deg,#f5b041,#d4891a);color:#1a120b;font-weight:900;padding:8px 14px;font-size:0.82rem;">
+            ${c.scratched ? '🎟️ View / Apply Coupon →' : '✨ Scratch Now →'}
+          </a>
+        </div>`;
+      return;
+    }
+    if (state.isFirstOrder) {
+      bar.style.display = 'block';
+      bar.innerHTML = `
+        <div class="card" style="background:#f0fdf4;border:1.5px solid #4ade80;color:#166534;margin-bottom:0;padding:10px 14px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+          <div style="font-size:0.84rem;font-weight:800;">
+            🎉 <strong>1st Order Welcome Offer:</strong> Get <strong>25% OFF</strong> automatically at checkout + <strong>FREE Delivery!</strong>
+            <span style="font-weight:500;font-size:0.76rem;">(Excl. Mutton items • Unlock Scratch Card after delivery)</span>
+          </div>
+        </div>`;
+      return;
+    }
+    bar.style.display = 'none';
+  }
+
+  let offerCheckTimer = null;
+  async function refreshCustomerOfferStatus(rawPhone) {
+    if (state.tableNo || state.staticMode) return;
+    const digits = cleanPhone(rawPhone);
+    if (digits.length < 10) {
+      state.isFirstOrder = true;
+      state.deliveredCoupons = [];
+      renderCustomerRewardBar();
+      return;
+    }
+    try {
+      const r = await fetch(`/api/customers/offer-status?phone=${encodeURIComponent(digits)}&_t=${Date.now()}`, { cache: 'no-store' });
+      if (!r.ok) return;
+      const d = await r.json();
+      state.isFirstOrder = Boolean(d.isFirstOrder);
+      state.deliveredCoupons = Array.isArray(d.activeCoupons) ? d.activeCoupons : [];
+      renderCustomerRewardBar();
+      if (el.checkoutModal.classList.contains('open')) {
+        renderCheckoutCart();
+      }
+    } catch (_) {}
+  }
+
+  el.custPhone?.addEventListener('input', () => {
+    clearTimeout(offerCheckTimer);
+    offerCheckTimer = setTimeout(() => refreshCustomerOfferStatus(el.custPhone.value), 350);
+  });
 
   document.getElementById('applyCouponBtn')?.addEventListener('click', async () => {
     const inp = document.getElementById('couponCodeInput');
@@ -732,13 +818,11 @@
       if (couponRm) couponRm.style.display = 'none';
 
       const scratchBanner = document.getElementById('rewardScratchBanner');
-      const scratchBtn = document.getElementById('openRewardScratchBtn');
-      if (scratchBanner && scratchBtn && order.rewardCoupon && order.rewardCoupon.code) {
-        scratchBtn.href = `./scratch.html?code=${encodeURIComponent(order.rewardCoupon.code)}`;
-        scratchBanner.style.display = 'block';
-      } else if (scratchBanner) {
-        scratchBanner.style.display = 'none';
+      if (scratchBanner) {
+        scratchBanner.style.display = !state.tableNo && state.settings.scratchCouponsEnabled !== false ? 'block' : 'none';
       }
+      // Refresh customer offer status (1st order now used)
+      refreshCustomerOfferStatus(payload.customer.phone);
 
       el.confirmedOrderId.textContent = order.id;
       const amtEl = document.getElementById('confirmedOrderAmount');
@@ -972,6 +1056,10 @@
       renderCategories();
       renderMenu();
       renderCartBar();
+      renderCustomerRewardBar();
+      if (el.custPhone && el.custPhone.value) {
+        refreshCustomerOfferStatus(el.custPhone.value);
+      }
 
       if (state.tableNo && !state.staticMode) {
         await syncLiveTable();
@@ -992,6 +1080,7 @@
               renderHeader();
               renderMenu();
               renderCartBar();
+              renderCustomerRewardBar();
             }
           } catch (_) {}
         }, 15000);

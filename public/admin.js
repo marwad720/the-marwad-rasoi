@@ -872,7 +872,7 @@
                       </button>`
                 }
                 ${
-                  !isDineIn && order.rewardCoupon && order.rewardCoupon.code
+                  !isDineIn && order.status === 'delivered' && order.rewardCoupon && order.rewardCoupon.code
                     ? `<button type="button" class="btn-secondary" style="padding:9px 12px;font-size:0.82rem;background:#fffbeb;border-color:#d4a02a;color:#92400e;font-weight:800;" data-send-scratch="${escapeHtml(order.id)}">
                         🎁 Send Scratch Card (${escapeHtml(order.rewardCoupon.code)})
                       </button>`
