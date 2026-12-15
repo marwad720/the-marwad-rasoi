@@ -595,19 +595,27 @@ const server = http.createServer(async (req, res) => {
                 o.status !== 'delivered' &&
                 o.status !== 'cancelled'
             )
-            .map((o) => ({
-              id: o.id,
-              createdAt: o.createdAt,
-              status: o.status,
-              items: o.items,
-              total: o.total,
-              riderFee: Number(rider.feePerDelivery || 30),
-              customer: {
-                name: o.customer.name,
-                address: o.customer.address,
-                locationUrl: o.customer.locationUrl || ''
-              }
-            }));
+            .map((o) => {
+              const distKm = o.customer && o.customer.distanceKm != null ? Number(o.customer.distanceKm) : null;
+              const payout =
+                o.riderPayout != null
+                  ? Number(o.riderPayout)
+                  : db.calculateRiderDistanceFee(distKm, rider.feePerDelivery || 40);
+              return {
+                id: o.id,
+                createdAt: o.createdAt,
+                status: o.status,
+                items: o.items,
+                total: o.total,
+                distanceKm: distKm,
+                riderFee: payout,
+                customer: {
+                  name: o.customer.name,
+                  address: o.customer.address,
+                  locationUrl: o.customer.locationUrl || ''
+                }
+              };
+            });
 
       return sendJson(res, 200, {
         rider,

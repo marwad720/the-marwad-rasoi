@@ -18,7 +18,7 @@ const DEFAULT_STORE = {
     restaurantAddress: 'Maharana Pratap Road, near Rangoli Garden, Vaishali Nagar, Jaipur, Rajasthan',
     openHours: '11:00 AM – 11:30 PM',
     adminPin: '1234',
-    deliveryFee: 50,
+    deliveryFee: 0,
     freeDeliveryAbove: 0,
     deliveryRadiusKm: 5,
     restaurantLat: 26.9056,
@@ -1781,16 +1781,24 @@ async function redeemCoupon(code, orderId) {
   }
 }
 
+// Distance-based Rider Delivery Payout: <1 km = ₹20, 1-2 km = ₹40, >2 km = ₹60
+function calculateRiderDistanceFee(distanceKm, fallbackFee = 40) {
+  if (distanceKm == null || distanceKm === '') return Number(fallbackFee || 40);
+  const km = Number(distanceKm);
+  if (!Number.isFinite(km) || km < 0) return Number(fallbackFee || 40);
+  if (km <= 1) return 20;
+  if (km <= 2) return 40;
+  return 60;
+}
+
 // ===== ORDERS + CUSTOMER RECORDING =====
 async function createOrder({ items, customer, orderType = 'delivery', tableNo = '', couponCode = '' }) {
   const settings = await getSettings();
   const isDineIn = orderType === 'dine_in' || Boolean(tableNo);
   const subtotal = items.reduce((sum, i) => sum + Number(i.price) * Number(i.qty), 0);
-  const deliveryFee = isDineIn
-    ? 0
-    : settings.freeDeliveryAbove > 0 && subtotal >= settings.freeDeliveryAbove
-      ? 0
-      : Number(settings.deliveryFee || 0);
+  // Customer always gets FREE Delivery; rider payout is calculated by distance (<1km ₹20, 1-2km ₹40, >2km ₹60)
+  const deliveryFee = 0;
+  const riderPayout = isDineIn ? 0 : calculateRiderDistanceFee(customer.distanceKm, 40);
 
   let discount = 0;
   let appliedCoupon = null;
@@ -1848,6 +1856,7 @@ async function createOrder({ items, customer, orderType = 'delivery', tableNo = 
     })),
     subtotal,
     deliveryFee,
+    riderPayout,
     discount,
     appliedCoupon,
     total,
@@ -2183,11 +2192,16 @@ async function assignRiderToOrder(orderId, riderId) {
   if (!existingOrder) throw new Error('Order not found');
 
   const nowIso = new Date().toISOString();
+  const computedFee =
+    existingOrder.riderPayout != null
+      ? Number(existingOrder.riderPayout)
+      : calculateRiderDistanceFee(existingOrder.customer && existingOrder.customer.distanceKm, rider.feePerDelivery || 40);
   const delivery = {
     riderId: rider.id,
     riderName: rider.name,
     riderPhone: rider.phone,
-    riderFee: Number(rider.feePerDelivery || 30),
+    riderFee: computedFee,
+    distanceKm: (existingOrder.customer && existingOrder.customer.distanceKm) ?? null,
     pickupOtp: (existingOrder.delivery && existingOrder.delivery.pickupOtp) || generateOtp4(),
     dropOtp: (existingOrder.delivery && existingOrder.delivery.dropOtp) || generateOtp4(),
     assignedAt: nowIso,
@@ -2242,12 +2256,20 @@ async function claimOrderByRider(orderId, riderId) {
   const rider = riders.find((r) => r.id === riderId && r.active !== false);
   if (!rider) throw new Error('Active rider not found');
 
+  const existingOrder = await getOrderById(orderId);
+  if (!existingOrder) throw new Error('Order not found');
+
   const nowIso = new Date().toISOString();
+  const computedFee =
+    existingOrder.riderPayout != null
+      ? Number(existingOrder.riderPayout)
+      : calculateRiderDistanceFee(existingOrder.customer && existingOrder.customer.distanceKm, rider.feePerDelivery || 40);
   const delivery = {
     riderId: rider.id,
     riderName: rider.name,
     riderPhone: rider.phone,
-    riderFee: Number(rider.feePerDelivery || 30),
+    riderFee: computedFee,
+    distanceKm: (existingOrder.customer && existingOrder.customer.distanceKm) ?? null,
     pickupOtp: generateOtp4(),
     dropOtp: generateOtp4(),
     assignedAt: nowIso,
@@ -2851,5 +2873,6 @@ module.exports = {
   resetAllRecords,
   getCouponByCode,
   markCouponScratched,
-  evaluateCouponForCart
+  evaluateCouponForCart,
+  calculateRiderDistanceFee
 };
